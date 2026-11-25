@@ -29,6 +29,11 @@ import {
 } from "./review-mode"
 import { classifyDiff, type DiffRisk, type ReviewTier } from "./review-risk"
 import { formatStackSkillsSection, resolveStackSkills } from "./stack-skills"
+import {
+  formatTopicSkillsSection,
+  topicSkillPath,
+  topicSkillsFor,
+} from "./topic-skills"
 
 /**
  * Build the review prompt from review/prompt.md plus repo-specific configuration.
@@ -1165,6 +1170,8 @@ const main = (): void => {
   console.log(
     `Stack skills: ${stack.skills.join(", ") || "none"} (${stack.reason})`
   )
+  const topic = topicSkillsFor(process.env.GITHUB_REPOSITORY)
+  console.log(`Topic skills: ${topic.map(t => t.skill).join(", ") || "none"}`)
 
   // Merge risk is about the whole merge, so it rates the PR even on a re-review.
   const mergeRiskSection = mergeRisk
@@ -1184,6 +1191,7 @@ const main = (): void => {
     formatRelatedReposSection(related, process.env.REPO_PRIVATE === "true") +
     security +
     formatStackSkillsSection(stack.skills) +
+    formatTopicSkillsSection(topic) +
     mergeRiskSection
   // The replies are to Claude's inline comments, so Gemini doesn't read them.
   const answered =
@@ -1238,7 +1246,7 @@ const main = (): void => {
     const delimiter = `EOF_${randomUUID()}`
     fs.appendFileSync(
       outputPath,
-      `review_prompt<<${delimiter}\n${prompt}\n${delimiter}\nmodel_args=${modelArgs}\ntool_args=${delivery.toolArgs}\nsecurity_pass=${security !== ""}\nbest_practices=${stack.skills.length > 0}\nstack_skills=${stack.skills.join(" ")}\nrelated_repos_read=${related.length > 0}\nmerge_risk=${mergeRiskSection !== ""}\nreplies=${repliesRead}\ngemini_prompt_file=${geminiFiles?.promptFile ?? ""}\ngemini_model=${geminiFiles ? geminiModelFor(changes.tier) : ""}\ngemini_pr_file=${geminiFiles?.prFile ?? ""}\ngateway=${gateway ? "litellm" : "anthropic"}\n${headersOutput(gateway, "review", changes.tier)}${formatReviewModeOutputs(context.reviewMode)}`
+      `review_prompt<<${delimiter}\n${prompt}\n${delimiter}\nmodel_args=${modelArgs}\ntool_args=${delivery.toolArgs}\nsecurity_pass=${security !== ""}\nbest_practices=${stack.skills.length > 0}\nstack_skills=${stack.skills.join(" ")}\ntopic_skills=${topic.map(topicSkillPath).join(" ")}\nrelated_repos_read=${related.length > 0}\nmerge_risk=${mergeRiskSection !== ""}\nreplies=${repliesRead}\ngemini_prompt_file=${geminiFiles?.promptFile ?? ""}\ngemini_model=${geminiFiles ? geminiModelFor(changes.tier) : ""}\ngemini_pr_file=${geminiFiles?.prFile ?? ""}\ngateway=${gateway ? "litellm" : "anthropic"}\n${headersOutput(gateway, "review", changes.tier)}${formatReviewModeOutputs(context.reviewMode)}`
     )
     console.log("Review prompt written to GITHUB_OUTPUT")
   } else {
