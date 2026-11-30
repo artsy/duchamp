@@ -48,6 +48,9 @@ describe("formatTopicSkillsSection", () => {
       "- `stripe-best-practices`: Stripe integration code."
     )
     expect(section).toContain("under Suggestions")
+    expect(section).toContain("a webhook handler that doesn't verify")
+    expect(section).toContain('Its "never" and "always" rules are')
+    expect(section).not.toContain("never to make")
     expect(section).toContain(
       "Don't ask for an upgrade only because a newer version exists"
     )

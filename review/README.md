@@ -81,7 +81,7 @@ because it reads the whole diff and can tell that a wrapper class calls the vend
 API. The cost is that the same diff may not always get the skill; `skill_calls` in
 Datadog shows how often it ran. The prompt also tells the reviewer to judge only the
 lines the diff changes, to put findings under Suggestions unless the diff proves the
-problem, not to ask for an upgrade because a newer API or SDK version exists, and to say
+problem (the skill's "never" and "always" rules are advice, not bugs), not to ask for an upgrade because a newer API or SDK version exists, and to say
 in the summary which skills ran. `stripe-best-practices` is the first, for gravity,
 exchange, force and eigen. To add a repo or a skill, edit `TOPIC_SKILLS` in a duchamp PR.
 
