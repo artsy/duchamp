@@ -12,8 +12,8 @@ can be in either, both or neither.
    author then reads related repos, in any repo using the shared workflow. Case does
    not matter.
 2. **Per repo.** Add the repo's full `owner/name` under `repos` in `participants.yml`.
-   Every PR in it then reads related repos, whoever wrote it. artsy/volt and
-   artsy/gravity are listed.
+   Every PR in it then reads related repos, whoever wrote it. artsy/volt,
+   artsy/gravity and artsy/gemini are listed.
 3. **Per PR.** Add the `ai-review-related-repos` label to a single PR. It takes effect
    on the next push.
 
