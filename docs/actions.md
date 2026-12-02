@@ -344,8 +344,8 @@ with who each one is on for, past experiments and the PR that introduced each:
 - Lean reviews (`ai-review-lean`), on for every PR: AGENTS.md and the diff in the
   prompt, re-reviews, model routing, fewer inline comments. See
   `lean-reviews-experiment/README.md`.
-- Related-repos experiment (`ai-review-related-repos`), on for every PR in volt and
-  gravity: reads the other Artsy repos in the repo's `related_repos`, such as
+- Related-repos experiment (`ai-review-related-repos`), on for every PR in volt,
+  gravity and gemini: reads the other Artsy repos in the repo's `related_repos`, such as
   metaphysics when reviewing eigen. See `related-repos-experiment/README.md`.
 - Security experiment (`security-review`), on for every PR in the repos its
   `participants.yml` lists: a security pass by a subagent. See
