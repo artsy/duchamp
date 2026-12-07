@@ -19,6 +19,8 @@ in one line. Setting `everyone` to false makes it opt-in again, with two ways in
    the next push.
 
 Leaving is the same in reverse: remove your login, or drop the label.
+While `everyone: true` is set, neither does anything: there is no opt-out for one repo
+or one author, only turning it off for everyone.
 
 ## What the review adds
 

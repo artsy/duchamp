@@ -84,7 +84,7 @@ Two things that used to be categories are handled elsewhere:
 Score each verdict: ⚠️ = 3, 👀 = 2, ✅ = 1. Weights: Impact 2, Rollback 1.5, Error
 detection 1.
 
-Score = Σ(verdict × weight) / 4.5
+Score = Σ(verdict × weight) / Σ(weights)
 
 - low: below 1.5
 - medium: 1.5 to below 2.25
@@ -177,7 +177,10 @@ Low uses `> [!TIP]` and high `> [!CAUTION]`; everything else is the same.
   emoji in each cell (⚠️, 👀 or ✅; N/A counts as ✅). Centre the columns with `:---:`.
 - The Why fold has one bullet per category that isn't ✅, in the table's order:
   `**<category> <emoji>:** <gap>`, one sentence each.
-- When every category is ✅, leave out the Why fold: the table says it.
+- When every category is ✅, leave out the Why fold: the table says it. The exception
+  is a rating raised because the safe fact is unproven: keep the fold, with one bullet
+  that says so, `- **Raised to medium:** the safe fact is unproven`, so a yellow alert
+  over three green ticks is explained.
 - A blast-radius risk that is a real bug in this PR is a finding. Post it with the
   usual severity rules and refer to it here; don't write it twice.
 - Before you write "I did not check" or "no evidence that", check it if `git`, `gh` or
