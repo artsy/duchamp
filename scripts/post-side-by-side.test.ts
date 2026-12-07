@@ -3,6 +3,7 @@ import {
   buildSideBySide,
   earlierSideBySide,
   type Finding,
+  fitColumn,
   foldIntoSummary,
   formatExtraComments,
   formatInlineComments,
@@ -510,6 +511,28 @@ describe("buildSideBySide", () => {
     expect(body).not.toContain("…cut to fit the comment.")
   })
 
+  it("adds one cut note when only the summary overflows", () => {
+    const body = buildSideBySide({
+      claude: "y".repeat(MAX_COLUMN_CHARS + 10),
+      claudeInline: "",
+      others: [{ name: "Gemini", summary: "ok", inline: "" }],
+      headSha: HEAD,
+    })
+    expect(body.split("…cut to fit the comment.")).toHaveLength(2)
+  })
+
+  it("keeps a short inline list whole when the summary overflows", () => {
+    const inline = "---\n\n**Inline comments (1)**\n- `a.ts:1` x"
+    const body = buildSideBySide({
+      claude: "y".repeat(MAX_COLUMN_CHARS + 10),
+      claudeInline: inline,
+      others: [{ name: "Gemini", summary: "ok", inline: "" }],
+      headSha: HEAD,
+    })
+    expect(body).toContain(inline)
+    expect(body.split("…cut to fit the comment.")).toHaveLength(2)
+  })
+
   it("says when Gemini returned nothing", () => {
     const body = buildSideBySide({
       claude: "ok",
@@ -521,6 +544,17 @@ describe("buildSideBySide", () => {
     expect(body).toContain("Gemini didn't return a review on this push.")
     expect(body).toContain('width="50%"')
     expect(body).toContain("Gemini didn't see Claude's review.")
+  })
+})
+
+describe("fitColumn", () => {
+  it("leaves empty text empty, even with no room", () => {
+    expect(fitColumn("", -25)).toBe("")
+  })
+
+  it("notes a cut, and never slices from the end", () => {
+    expect(fitColumn("abc", -1)).toBe("\n\n…cut to fit the comment.")
+    expect(fitColumn("abcdef", 3)).toBe("abc\n\n…cut to fit the comment.")
   })
 })
 

@@ -247,8 +247,11 @@ export const formatExtraComments = (
 export const stripTitle = (summary: string): string =>
   summary.replace(/^\s*## (Code|Gemini) Review[^\S\n]*\n/, "").trim()
 
-const fitColumn = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max)}\n\n…cut to fit the comment.` : text
+/** Cuts text to max characters, noting the cut. The note itself goes over max. */
+export const fitColumn = (text: string, max: number): string =>
+  text.length > Math.max(0, max)
+    ? `${text.slice(0, Math.max(0, max))}\n\n…cut to fit the comment.`
+    : text
 
 export const buildSideBySide = (input: {
   claude: string | null
@@ -306,11 +309,11 @@ export const buildSideBySide = (input: {
     "<tr>",
     ...columns.flatMap(c => {
       // The summary takes what it needs, leaving the inline list at least a third.
-      const marked = fitColumn(
-        c.marked,
-        max - Math.min(c.rest.length, Math.floor(max / 3))
-      )
-      const rest = fitColumn(c.rest, max - marked.length)
+      // Budgets count the text kept, not the cut note, so a cut summary leaves the
+      // list exactly its share, and an empty list stays empty.
+      const markedMax = max - Math.min(c.rest.length, Math.floor(max / 3))
+      const marked = fitColumn(c.marked, markedMax)
+      const rest = fitColumn(c.rest, max - Math.min(c.marked.length, markedMax))
       const text = [
         c.markers ? `${c.markers[0]}\n${marked}\n${c.markers[1]}` : marked,
         rest,
@@ -348,6 +351,20 @@ const gh = (args: string[], input?: string): string =>
     input,
     stdio: ["pipe", "pipe", "inherit"],
   })
+
+const patchComment = (repo: string, id: number, body: string): void => {
+  gh(
+    [
+      "api",
+      "-X",
+      "PATCH",
+      `repos/${repo}/issues/comments/${id}`,
+      "-F",
+      "body=@-",
+    ],
+    body
+  )
+}
 
 export const ghList = <T>(endpoint: string): T[] =>
   gh(["api", "--paginate", endpoint, "--jq", ".[] | @json"])
@@ -451,15 +468,9 @@ const main = (): void => {
   const table = buildSideBySide({ claude, claudeInline, others, headSha })
   let keepId: number
   if (summary?.editable) {
-    gh(
-      [
-        "api",
-        "-X",
-        "PATCH",
-        `repos/${repo}/issues/comments/${summary.editable.id}`,
-        "-F",
-        "body=@-",
-      ],
+    patchComment(
+      repo,
+      summary.editable.id,
       foldIntoSummary(summary.editable.body, table)
     )
     keepId = summary.editable.id
@@ -478,17 +489,7 @@ const main = (): void => {
       const unfolded = unfoldSummary(comment)
       if (!unfolded) continue
       try {
-        gh(
-          [
-            "api",
-            "-X",
-            "PATCH",
-            `repos/${repo}/issues/comments/${comment.id}`,
-            "-F",
-            "body=@-",
-          ],
-          unfolded
-        )
+        patchComment(repo, comment.id, unfolded)
       } catch {
         console.log(`::warning::Could not take the table out of ${comment.id}`)
       }
