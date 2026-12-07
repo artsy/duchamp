@@ -85,8 +85,9 @@ Claude's re-review only that column, so Claude never reads Gemini's notes either
 
 Claude's next summary deletes the comment that holds the table, as it deletes any earlier
 summary. Gemini reads its memory when it builds its prompt, a minute or so into its job,
-long before Claude's review finishes. If Gemini's job starts late enough to miss it, its
-review is full.
+long before Claude's review finishes. If Gemini's job starts late enough to miss it, or
+doesn't run on a push where Claude's does, no table replaces the deleted one, and Gemini's
+next review is full.
 
 **Model.** Gemini follows the same tier as Claude ([model routing](../review/README.md#model-routing)):
 light changes get `gemini-3.8-flash-medium`, everything else `gemini-4-neon-high`

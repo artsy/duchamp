@@ -196,6 +196,7 @@ export const parseReviewOutput = (
         summary: stripHtmlComments(parsed.summary),
         comments: comments.map((c: Finding) => ({
           ...c,
+          path: stripHtmlComments(c.path),
           body: stripHtmlComments(c.body),
         })),
       }
