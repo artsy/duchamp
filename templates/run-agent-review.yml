@@ -4,6 +4,10 @@ on:
   pull_request:
     # closed is for the review's outcome experiments (outcome-experiment/README.md); it never starts a review.
     types: [opened, synchronize, ready_for_review, labeled, unlabeled, closed]
+  # Optional: lets the review answer replies on its own comments, for PRs in the
+  # conversations experiment (conversations-experiment/README.md); it never starts a review.
+  # pull_request_review_comment:
+  #   types: [created]
 
 jobs:
   claude-review:

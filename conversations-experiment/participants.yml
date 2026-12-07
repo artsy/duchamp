@@ -1,0 +1,15 @@
+# GitHub logins enrolled in the conversations experiment.
+#
+# When someone replies to one of the review's inline comments on a PR by anyone on this
+# list, Claude answers in the thread. This is separate from the other experiments: a PR
+# can be in any mix of them. The repo also has to list `pull_request_review_comment` in
+# its trigger.
+#
+# To join or leave, add or remove your login and open a PR. Case does not matter.
+# Anyone can also try it on a single PR by adding the `ai-review-conversations` label,
+# without being on this list.
+#
+# See README.md in this directory.
+
+participants:
+  - MounirDhahri

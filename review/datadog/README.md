@@ -19,9 +19,10 @@ using the shared workflow reports.
 | `skill_calls` | counter | Skill tool calls, with a `skill` tag naming the skill |
 | `findings` | counter | One per inline comment, sent when the PR merges, for the [outcome experiment](../../outcome-experiment/README.md). Its tags are its own: `repo`, `pr`, `reviewer`, `severity`, `addressed`, `reaction` and `reply` |
 | `human_comments` | counter | One per inline thread a human reviewer started, sent when the PR merges, for the [missed-findings experiment](../../missed-findings-experiment/README.md). Its tags are its own: `repo`, `pr`, `category` and `caught` |
+| `conversation_replies` | counter | One per answer Claude posts in one of its inline threads, for the [conversations experiment](../../conversations-experiment/README.md). Its tags are its own: `repo`, `pr`, `stance` and `round` |
 | `skill_reference_reads` | counter | Reads of a skill's `references/*.md`, with `skill` and `reference` tags |
 
-All of them but `findings` and `human_comments` carry the tags `repo`, `pr`, `group` (experiment, standard or unknown), `mode`
+All of them but `findings`, `human_comments` and `conversation_replies` carry the tags `repo`, `pr`, `group` (experiment, standard or unknown), `mode`
 (full, rereview or unknown), `outcome`, `model` and `effort`. Reviews from after the
 [Gemini experiment](../../gemini-experiment/README.md) carry `reviewer` (`claude` or
 `gemini`). Gemini's reviews carry only `repo`, `pr`, `mode`, `outcome`, `model` and

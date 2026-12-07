@@ -86,6 +86,9 @@ export const SECURITY_LABEL = "security-review"
 /** Label that opts a single PR into the replies experiment. */
 export const REPLIES_LABEL = "ai-review-replies"
 
+/** Label that opts a single PR into the conversations experiment. */
+export const CONVERSATIONS_LABEL = "ai-review-conversations"
+
 /** Label that opts a single PR into the outcome experiment. */
 export const OUTCOME_LABEL = "ai-review-outcome"
 
@@ -324,6 +327,18 @@ export const inReplies = (
   labels.some(label => label.toLowerCase() === REPLIES_LABEL) ||
   (!!author &&
     loadParticipants("replies-experiment").includes(author.toLowerCase()))
+
+/**
+ * Whether Claude answers replies on its inline threads, in the thread itself: listed
+ * authors and labelled PRs. See conversations-experiment/README.md.
+ */
+export const inConversations = (
+  author: string | undefined,
+  labels: string[]
+): boolean =>
+  labels.some(label => label.toLowerCase() === CONVERSATIONS_LABEL) ||
+  (!!author &&
+    loadParticipants("conversations-experiment").includes(author.toLowerCase()))
 
 /**
  * Whether a merged PR is in the outcome experiment: every PR when participants.yml sets
