@@ -22,14 +22,10 @@ Leaving is the same in reverse: remove your login, or drop the label.
 
 ## What the review adds
 
-Right after `### Summary`. How loud it is follows the rating. Low risk is one line:
-
-```
-🟢 **Merge risk: low**. One config line; deleting it reverts the change.
-```
-
-Medium is a GitHub `[!WARNING]` alert, and high a `[!CAUTION]` one, with the check to
-run on one line and the five verdicts folded into one row:
+Right after `### Summary`, as a GitHub alert whose colour follows the rating: green
+`[!TIP]` for low, yellow `[!WARNING]` for medium, red `[!CAUTION]` for high. Inside,
+the rating, the one fact the change is safe because of, the check to run, and the five
+verdicts folded into one row:
 
 ```
 > [!WARNING]
@@ -54,7 +50,8 @@ run on one line and the five verdicts folded into one row:
 > </details>
 ```
 
-Most PRs get the quiet line; the alert shows up only when the risk is worth a look.
+Low and high look the same, in green or red. Readers tell the risk from the colour
+before they read a word.
 Every open question, a fact the reviewer couldn't confirm, gets a "Before you merge"
 check, at most two on one line. GitHub titles the alert "Warning" or "Caution" itself, so the rating is its first
 line.

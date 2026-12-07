@@ -21,7 +21,7 @@ Changes from upstream:
 - The block goes in the review summary, rates the whole PR even on a re-review, and
   sends real bugs through the normal findings instead of repeating them.
 - Wording tightened; Artsy examples for one-way doors.
-- The block scales with the rating: one line for low, a GitHub alert for medium
-  (`[!WARNING]`) and high (`[!CAUTION]`), with the verdicts in one folded table.
+- The block is a GitHub alert coloured by the rating: `[!TIP]` for low, `[!WARNING]`
+  for medium and `[!CAUTION]` for high, with the verdicts in one folded table.
 - Every open question, unproven fact or unchecked claim, gets a "Before you merge"
   check, at most two on one line. Reviews used to leave it out.

@@ -93,32 +93,18 @@ Keep the numbers to yourself. Don't put the score or the sum in the review.
 
 ## Output
 
-Put the block in the summary comment, right after `### Summary`. How loud it is
-follows the rating: one plain line when the risk is low, a GitHub alert when it is
-medium (`[!WARNING]`) or high (`[!CAUTION]`).
+Put the block in the summary comment, right after `### Summary`, as a GitHub alert
+whose colour follows the rating:
 
-### Low
+| Rating | Alert | Colour |
+| --- | --- | --- |
+| low | `[!TIP]` | green |
+| medium | `[!WARNING]` | yellow |
+| high | `[!CAUTION]` | red |
 
-One line, no table, no fold:
-
-```
-🟢 **Merge risk: low**. <the one fact it's safe because of>.
-```
-
-For example: `🟢 **Merge risk: low**. One config line; deleting it reverts the change.`
-
-If something is still open (see the "Before you merge" rules below), add its check to
-the end of the same line:
-
-```
-🟢 **Merge risk: low**. <the one fact>. **Before you merge:** <check>.
-```
-
-### Medium and high
-
-A GitHub alert: `[!WARNING]` for medium, `[!CAUTION]` for high. GitHub titles the alert
-"Warning" or "Caution" itself and takes no custom title, so the rating is the first line
-inside it. Every line of the alert starts with `>`, blank ones too.
+GitHub titles the alert "Tip", "Warning" or "Caution" itself and takes no custom title,
+so the rating is the first line inside it. Every line of the alert starts with `>`,
+blank ones too. The block is the same for every rating; only the alert changes.
 
 ```
 > [!WARNING]
@@ -166,7 +152,9 @@ For example:
 > </details>
 ```
 
-High is the same with `> [!CAUTION]` and `**Merge risk: high**`.
+Low is the same with `> [!TIP]` and `**Merge risk: low**`, high with `> [!CAUTION]` and
+`**Merge risk: high**`. A low block often has nothing open: leave out "Before you
+merge" then, as the rules below say.
 
 ### Rules for every rating
 
@@ -197,5 +185,5 @@ High is the same with `> [!CAUTION]` and `**Merge risk: high**`.
   and the blank `>` line after `<summary>`, or GitHub won't render the Markdown
   inside. Markdown doesn't render inside `<summary>`, so it holds plain text and
   emoji only.
-- No coloured dot on medium or high: the alert's colour already shows it, and 🔴
-  would clash with the 🔴 blocking marker on findings.
+- No coloured dot or emoji next to the rating: the alert's colour already shows it,
+  and 🔴 would clash with the 🔴 blocking marker on findings.
