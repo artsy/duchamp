@@ -103,27 +103,24 @@ whose colour follows the rating:
 | high | `[!CAUTION]` | red |
 
 GitHub titles the alert "Tip", "Warning" or "Caution" itself and takes no custom title,
-so the rating is the first line inside it. Every line of the alert starts with `>`,
+so the rating opens the first line inside it. Every line of the alert starts with `>`,
 blank ones too. The block is the same for every rating; only the alert changes.
+
+People read it in a few seconds, so keep it short: one line for the rating and why it's
+safe, one for the check, and the verdicts folded.
 
 ```
 > [!WARNING]
-> **Merge risk: medium**
+> **Merge risk: medium**. Safe because <the one fact> (<walked it | pointed at the line | unproven>).
 >
-> **Safe because:** <the one fact>; <pointed at the line | walked it | unproven>
->
-> **Before you merge:** <check>; <second check, if any>
+> **Before you merge:** <check>; <second check, if any>.
 >
 > <details>
 > <summary>Alignment <emoji> · Impact <emoji> · Verification <emoji> · Rollback <emoji> · Error detection <emoji></summary>
 >
-> | Category | Verdict | Why |
-> | --- | --- | --- |
-> | Alignment | <verdict> <emoji> | <gap, or empty> |
-> | Impact | <verdict> <emoji> | <gap, or empty> |
-> | Verification | <verdict> <emoji> | <gap, or empty> |
-> | Rollback cost | <verdict> <emoji> | <gap, or empty> |
-> | Error detection | <verdict> <emoji> | <gap, or empty> |
+> | | Why |
+> | --- | --- |
+> | <category> <emoji> | <gap> |
 >
 > </details>
 ```
@@ -132,55 +129,55 @@ For example:
 
 ```
 > [!WARNING]
-> **Merge risk: medium**
->
-> **Safe because:** the rail's only consumers pass `artworks` through `ArtworkRail.tsx:41`, which this PR keeps; walked it
+> **Merge risk: medium**. Safe because every consumer still passes `artworks` through `ArtworkRail.tsx:41` (walked it).
 >
 > **Before you merge:** scroll the Home rail on Android with 50+ artworks.
 >
 > <details>
 > <summary>Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
 >
-> | Category | Verdict | Why |
-> | --- | --- | --- |
-> | Alignment | good ✅ | |
-> | Impact | medium 👀 | `ArtworkRail` also renders on Home and Artist pages (`HomeArtworkRail.tsx:18`) |
-> | Verification | poor ⚠️ | No before/after screenshots or recording of the rail on a device |
-> | Rollback cost | low ✅ | |
-> | Error detection | decent 👀 | A blank rail would not throw; nothing reports an empty render |
+> | | Why |
+> | --- | --- |
+> | Impact 👀 | Also renders on Home and Artist (`HomeArtworkRail.tsx:18`) |
+> | Verification ⚠️ | No device screenshots or recording |
+> | Error detection 👀 | A blank rail neither throws nor reports |
 >
 > </details>
 ```
 
-Low is the same with `> [!TIP]` and `**Merge risk: low**`, high with `> [!CAUTION]` and
-`**Merge risk: high**`. A low block often has nothing open: leave out "Before you
-merge" then, as the rules below say.
+And a low one with nothing open, which needs no fold:
+
+```
+> [!TIP]
+> **Merge risk: low**. Safe because it's one config line, and deleting it reverts it (pointed at the line).
+```
+
+Low uses `> [!TIP]` and high `> [!CAUTION]`; everything else is the same.
 
 ### Rules for every rating
 
-- The table always has all five rows, in this order. The Verdict cell is the verdict
-  word and its emoji, the same emoji as in the `<summary>` row: `good ✅`,
-  `medium 👀`, `N/A ✅`. Never write the verdict word alone.
-- The Why cell holds gaps only, and stays empty when there is nothing to add. Keep it
-  to one short sentence; when there are two gaps, join them with `; `. A cell holds
-  no line breaks or bullets, and a `|` inside it must be written `\|`, or the table
-  breaks.
-- Give the proof level on the "Safe because" line. Elsewhere, mention it only when a
-  fact is unproven; don't tag cells with "pointed at the line" or "walked it".
+- Word limits: the "Safe because" fact 20 words at most, each check 15, each Why
+  cell 12. Name one file only where it is the proof, never a list of them. Cut "this
+  PR", "note that" and hedges.
+- The proof level goes in brackets at the end of the first line, and nowhere else
+  unless a fact is unproven.
+- The table holds only the categories with a gap, the ones not ✅, in the order of the
+  `<summary>` row. The first cell is the category and its emoji (`Impact 👀`); the Why
+  cell is one sentence, with no line breaks or bullets, and a `|` inside it written
+  `\|`, or the table breaks.
+- When every category is ✅, leave out the `<details>` fold: the colour and the first
+  line say it.
 - A blast-radius risk that is a real bug in this PR is a finding. Post it with the
   usual severity rules and refer to it here; don't write it twice.
 - Before you write "I did not check" or "no evidence that", check it if `git`, `gh` or
   the files you can read would settle it, and report what you found. Only what you
   can't settle here stays open.
-- Every open question gets a "Before you merge" check. That means a "Safe because"
-  fact marked unproven, or a cell that names a fact you didn't or couldn't confirm.
-  Name the concrete check that would settle it: the file to open, the command to run,
-  the screen to try.
+- Every open question gets a "Before you merge" check: a fact marked unproven, or a
+  Why cell that names a fact you didn't or couldn't confirm. Name the concrete check:
+  the file to open, the command to run, the screen to try.
 - "Before you merge" is one line, never a list or task boxes: at most two checks,
-  joined by `; `, the one that would catch the worst break first. When more are open,
-  keep the two that matter most; the rest stay in the table.
-- Leave out "Before you merge" only when nothing is open: the "Safe because" fact is
-  pointed at or walked, and no cell leaves a fact unconfirmed.
+  joined by `; `, the one that would catch the worst break first.
+- Leave out "Before you merge" only when nothing is open.
 - In the alert, keep the blank `>` lines around the `<details>` block and the table,
   and the blank `>` line after `<summary>`, or GitHub won't render the Markdown
   inside. Markdown doesn't render inside `<summary>`, so it holds plain text and

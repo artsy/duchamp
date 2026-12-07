@@ -22,6 +22,7 @@ Changes from upstream:
   sends real bugs through the normal findings instead of repeating them.
 - Wording tightened; Artsy examples for one-way doors.
 - The block is a GitHub alert coloured by the rating: `[!TIP]` for low, `[!WARNING]`
-  for medium and `[!CAUTION]` for high, with the verdicts in one folded table.
+  for medium and `[!CAUTION]` for high. It is short to read: the rating and the safe
+  fact on one line, word limits, and a folded table of only the categories with a gap.
 - Every open question, unproven fact or unchecked claim, gets a "Before you merge"
   check, at most two on one line. Reviews used to leave it out.

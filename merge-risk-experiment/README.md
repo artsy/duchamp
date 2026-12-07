@@ -24,37 +24,38 @@ Leaving is the same in reverse: remove your login, or drop the label.
 
 Right after `### Summary`, as a GitHub alert whose colour follows the rating: green
 `[!TIP]` for low, yellow `[!WARNING]` for medium, red `[!CAUTION]` for high. Inside,
-the rating, the one fact the change is safe because of, the check to run, and the five
-verdicts folded into one row:
+one line with the rating and the fact the change is safe because of, one line with the
+check to run, and the verdicts folded, with reasons only for the ones that aren't ✅:
 
 ```
 > [!WARNING]
-> **Merge risk: medium**
->
-> **Safe because:** the rail's only consumers pass `artworks` through
-> `ArtworkRail.tsx:41`, which this PR keeps; walked it
+> **Merge risk: medium**. Safe because every consumer still passes `artworks` through `ArtworkRail.tsx:41` (walked it).
 >
 > **Before you merge:** scroll the Home rail on Android with 50+ artworks.
 >
 > <details>
 > <summary>Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
 >
-> | Category | Verdict | Why |
-> | --- | --- | --- |
-> | Alignment | good ✅ | |
-> | Impact | medium 👀 | `ArtworkRail` also renders on Home and Artist pages (`HomeArtworkRail.tsx:18`) |
-> | Verification | poor ⚠️ | No before/after screenshots or recording of the rail on a device |
-> | Rollback cost | low ✅ | |
-> | Error detection | decent 👀 | A blank rail would not throw; nothing reports an empty render |
+> | | Why |
+> | --- | --- |
+> | Impact 👀 | Also renders on Home and Artist (`HomeArtworkRail.tsx:18`) |
+> | Verification ⚠️ | No device screenshots or recording |
+> | Error detection 👀 | A blank rail neither throws nor reports |
 >
 > </details>
 ```
 
-Low and high look the same, in green or red. Readers tell the risk from the colour
-before they read a word.
-Every open question, a fact the reviewer couldn't confirm, gets a "Before you merge"
-check, at most two on one line. GitHub titles the alert "Warning" or "Caution" itself, so the rating is its first
-line.
+A low one with nothing open is a single line in green:
+
+```
+> [!TIP]
+> **Merge risk: low**. Safe because it's one config line, and deleting it reverts it (pointed at the line).
+```
+
+Readers tell the risk from the colour before they read a word. Every open question, a
+fact the reviewer couldn't confirm, gets a "Before you merge" check, at most two on one
+line. GitHub titles the alert "Tip", "Warning" or "Caution" itself, so the rating opens
+its first line.
 
 - **Five categories.** Alignment with the description, Impact, Verification, Rollback
   cost and Error detection, each rated ⚠️ / 👀 / ✅. A weighted score, kept out of the
