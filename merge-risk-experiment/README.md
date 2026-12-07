@@ -8,6 +8,10 @@ be in any mix of them.
 
 ## Joining
 
+With `everyone: true` in `participants.yml`, every PR gets the block, whoever wrote
+it, and there is nothing to join. It is still an experiment, and it can be turned off
+in one line. Setting `everyone` to false makes it opt-in again, with two ways in:
+
 1. **Enrol.** Add your GitHub login to `participants.yml` and open a PR. Every PR you
    author then gets the block, in any repo using the shared workflow. Case does not
    matter.
@@ -64,7 +68,8 @@ reasons.
 
 ## How it works
 
-`inMergeRisk` in `scripts/build-review-prompt.ts` checks the group, and
+`inMergeRisk` in `scripts/build-review-prompt.ts` checks the group (everyone, while
+`everyone: true` is set), and
 `formatMergeRiskSection` adds a "Merge Risk" section to the prompt telling the reviewer
 to run the `merge-risk` skill. The skill lives in
 `../.claude/experiment-skills/merge-risk/`, and the workflow copies it to the runner

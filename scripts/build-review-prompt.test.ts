@@ -530,6 +530,12 @@ describe("inMergeRisk", () => {
     expect(inMergeRisk("someone", ["bug"])).toBe(false)
     expect(inMergeRisk(undefined, [])).toBe(false)
   })
+
+  it("includes every PR when participants.yml sets everyone", () => {
+    mockFiles({ "participants.yml": "everyone: true\nparticipants: []\n" })
+    expect(inMergeRisk("someone", [])).toBe(true)
+    expect(inMergeRisk(undefined, [])).toBe(true)
+  })
 })
 
 describe("formatMergeRiskSection", () => {

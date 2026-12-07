@@ -1,5 +1,8 @@
 # GitHub logins enrolled in the merge risk experiment.
 #
+# `everyone: true` puts every PR in the experiment, whoever wrote it. Set it to false
+# (or remove it) to go back to the list and the labels.
+#
 # Reviews of PRs by anyone on this list add a Merge Risk block to the summary: a low,
 # medium or high rating, with a blast-radius read of what the change could break
 # beyond the diff. This is separate from the other experiments: a PR can be in any mix
@@ -10,6 +13,8 @@
 # without being on this list.
 #
 # See README.md in this directory.
+
+everyone: true
 
 participants:
   - MounirDhahri
