@@ -447,6 +447,21 @@ describe("buildSideBySide", () => {
     expect(body.length).toBeLessThan(65_536)
   })
 
+  it("keeps Claude's closing marker when its column is cut", () => {
+    const body = buildSideBySide({
+      claude: "y".repeat(MAX_COLUMN_CHARS + 10),
+      claudeInline: `---\n\n**Inline comments (1)**\n- \`a.ts:1\` ${"z".repeat(MAX_COLUMN_CHARS)}`,
+      others: [{ name: "Gemini", summary: "ok", inline: "" }],
+      headSha: HEAD,
+    })
+    const start = body.indexOf(CLAUDE_REVIEW_START)
+    const end = body.indexOf(CLAUDE_REVIEW_END)
+    expect(start).toBeGreaterThan(-1)
+    expect(end).toBeGreaterThan(start)
+    expect(body.slice(start, end)).toContain("…cut to fit the comment.")
+    expect(body.length).toBeLessThan(65_536)
+  })
+
   it("says when Gemini returned nothing", () => {
     const body = buildSideBySide({
       claude: "ok",

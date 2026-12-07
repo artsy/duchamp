@@ -236,28 +236,37 @@ export const buildSideBySide = (input: {
   others: { name: string; summary: string | null; inline: string }[]
   headSha: string
 }): string => {
-  const columns = [
+  // `marked` goes between the column's markers, when it has them, and `rest` after.
+  // Each is cut to fit before the markers go on, so a cut never drops a closing marker.
+  const columns: {
+    name: string
+    marked: string
+    rest: string
+    markers: [string, string] | null
+  }[] = [
     {
       name: "Claude",
-      text: input.claude
-        ? [
-            `${CLAUDE_REVIEW_START}\n${stripHtmlComments(stripTitle(input.claude))}\n${CLAUDE_REVIEW_END}`,
-            stripHtmlComments(input.claudeInline),
-          ]
-            .filter(Boolean)
-            .join("\n\n")
+      marked: input.claude
+        ? stripHtmlComments(stripTitle(input.claude))
         : "Claude's review didn't finish on this push.",
-      remembered: false,
+      rest: input.claude ? stripHtmlComments(input.claudeInline) : "",
+      markers: input.claude ? [CLAUDE_REVIEW_START, CLAUDE_REVIEW_END] : null,
     },
     ...input.others.map(other => ({
       name: other.name,
-      text: other.summary
+      marked: other.summary
         ? [stripTitle(other.summary), other.inline].filter(Boolean).join("\n\n")
         : `${other.name} didn't return a review on this push.`,
-      remembered: other.name === "Gemini" && other.summary !== null,
+      rest: "",
+      markers:
+        other.name === "Gemini" && other.summary !== null
+          ? ([GEMINI_REVIEW_START, GEMINI_REVIEW_END] as [string, string])
+          : null,
     })),
   ]
-  const geminiReviewed = columns.some(c => c.remembered)
+  const geminiReviewed = columns.some(
+    c => c.markers?.[0] === GEMINI_REVIEW_START
+  )
   const width = Math.floor(100 / columns.length)
   const max = Math.floor(MAX_COMMENT_CHARS / columns.length)
   const sha = `\`${input.headSha.slice(0, 7)}\``
@@ -276,16 +285,15 @@ export const buildSideBySide = (input: {
     `<tr>${columns.map(c => `<th width="${width}%">${c.name}</th>`).join("")}</tr>`,
     "<tr>",
     ...columns.flatMap(c => {
-      const text = fitColumn(c.text, max)
-      return [
-        '<td valign="top">',
-        "",
-        c.remembered
-          ? `${GEMINI_REVIEW_START}\n${text}\n${GEMINI_REVIEW_END}`
-          : text,
-        "",
-        "</td>",
+      const rest = fitColumn(c.rest, Math.floor(max / 3))
+      const marked = fitColumn(c.marked, max - rest.length)
+      const text = [
+        c.markers ? `${c.markers[0]}\n${marked}\n${c.markers[1]}` : marked,
+        rest,
       ]
+        .filter(Boolean)
+        .join("\n\n")
+      return ['<td valign="top">', "", text, "", "</td>"]
     }),
     "</tr>",
     "</table>",
