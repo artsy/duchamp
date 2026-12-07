@@ -8,6 +8,10 @@ be in any mix of them.
 
 ## Joining
 
+With `everyone: true` in `participants.yml`, every PR gets the block, whoever wrote
+it, and there is nothing to join. It is still an experiment, and it can be turned off
+in one line. Setting `everyone` to false makes it opt-in again, with two ways in:
+
 1. **Enrol.** Add your GitHub login to `participants.yml` and open a PR. Every PR you
    author then gets the block, in any repo using the shared workflow. Case does not
    matter.
@@ -15,42 +19,59 @@ be in any mix of them.
    the next push.
 
 Leaving is the same in reverse: remove your login, or drop the label.
+While `everyone: true` is set, neither does anything: there is no opt-out for one repo
+or one author, only turning it off for everyone.
 
 ## What the review adds
 
-Right after `### Summary`, collapsed to one row like the review stats:
+Right after `### Summary`, as a GitHub alert whose colour follows the rating: green
+`[!TIP]` for low, yellow `[!WARNING]` for medium, red `[!CAUTION]` for high. Inside,
+one line with the rating and the fact the change is safe because of, one line with the
+check to run, the three verdicts in a one-row table, and folded reasons for the ones
+that aren't ✅:
 
 ```
-<details>
-<summary><b>Merge risk: medium</b> · Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
-
-**Safe because:** the rail's only consumers pass `artworks` through
-`ArtworkRail.tsx:41`, which this PR keeps; walked it
-
-**Alignment:** good ✅
-
-**Impact:** medium 👀
-- `ArtworkRail` also renders on Home and Artist pages (`HomeArtworkRail.tsx:18`)
-
-**Verification:** poor ⚠️
-- No before/after screenshots or recording of the rail on a device
-
-**Rollback cost:** low ✅
-
-**Error detection:** decent 👀
-- A blank rail would not throw; nothing reports an empty render
-
-**Before you merge:** scroll the Home rail on Android with 50+ artworks.
-
-</details>
+> [!WARNING]
+> **Merge risk: medium**. Safe because every consumer still passes `artworks` through `ArtworkRail.tsx:41` (walked it).
+>
+> **Before you merge:** scroll the Home rail on Android with 50+ artworks.
+>
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | 👀 | ✅ | 👀 |
+>
+> <details>
+> <summary>Why</summary>
+>
+> - **Impact 👀:** also renders on Home and Artist (`HomeArtworkRail.tsx:18`)
+> - **Error detection 👀:** a blank rail neither throws nor reports
+>
+> </details>
 ```
 
-Readers see the rating and the five verdicts at a glance and open the block for the
-reasons.
+A low one where every verdict is ✅ has no fold:
 
-- **Five categories.** Alignment with the description, Impact, Verification, Rollback
-  cost and Error detection, each rated ⚠️ / 👀 / ✅. A weighted score, kept out of the
-  comment, gives the overall rating; Impact and Verification count double.
+```
+> [!TIP]
+> **Merge risk: low**. Safe because it's one config line, and deleting it reverts it (pointed at the line).
+>
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | ✅ | ✅ | ✅ |
+```
+
+Readers tell the risk from the colour before they read a word. Every open question, a
+fact the reviewer couldn't confirm, gets a "Before you merge" check, at most two on one
+line. GitHub titles the alert "Tip", "Warning" or "Caution" itself, so the rating opens
+its first line.
+
+- **Three categories.** Impact, Rollback and Error detection, each rated ⚠️ / 👀 / ✅.
+  A weighted score, kept out of the comment, gives the overall rating; Impact counts
+  double. An unproven "Safe because" fact raises the rating one level.
+- **What was cut.** Verification was 👀 on 30 of 39 reviews, because the reviewer can't
+  run code; what it can't prove now becomes a "Before you merge" check instead.
+  Alignment was ✅ on 37 of 39, and a PR that strays from its description is already
+  a normal finding.
 - **Blast radius behind Impact.** The reviewer looks for breakage grep won't show:
   library source, API and GraphQL shapes, DB columns, feature flags, code a few hops
   away. It names the one fact the change is safe because of and how far it proved it.
@@ -64,7 +85,8 @@ reasons.
 
 ## How it works
 
-`inMergeRisk` in `scripts/build-review-prompt.ts` checks the group, and
+`inMergeRisk` in `scripts/build-review-prompt.ts` checks the group (everyone, while
+`everyone: true` is set), and
 `formatMergeRiskSection` adds a "Merge Risk" section to the prompt telling the reviewer
 to run the `merge-risk` skill. The skill lives in
 `../.claude/experiment-skills/merge-risk/`, and the workflow copies it to the runner

@@ -353,12 +353,16 @@ export const inMissedFindings = (
       author.toLowerCase()
     ))
 
-/** Whether this review is in the merge risk experiment: listed authors and labelled PRs. */
+/**
+ * Whether this review is in the merge risk experiment: every PR when participants.yml
+ * sets `everyone: true`, otherwise listed authors and labelled PRs.
+ */
 export const inMergeRisk = (
   author: string | undefined,
   labels: string[]
 ): boolean =>
   labels.some(label => label.toLowerCase() === MERGE_RISK_LABEL) ||
+  enrolsEveryone("merge-risk-experiment") ||
   (!!author &&
     loadParticipants("merge-risk-experiment").includes(author.toLowerCase()))
 

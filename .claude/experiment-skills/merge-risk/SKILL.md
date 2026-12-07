@@ -50,11 +50,8 @@ under "Before you merge".
 
 ## Categories
 
-Each category gets a verdict. Low risk looks like this:
+Three categories get a verdict. Low risk looks like this:
 
-- **Alignment (poor ⚠️ / decent 👀 / good ✅):** the code matches the PR description
-  and the linked issue, when there is one. Behaviour assumptions and drive-by changes
-  are written down.
 - **Impact (large ⚠️ / medium 👀 / small ✅):** the scope is contained and away from
   sensitive code. Use the blast radius above: layout shifts, breakage for consumers,
   other screens that render the same component, other services that read the same
@@ -63,25 +60,29 @@ Each category gets a verdict. Low risk looks like this:
     payments, PII, secrets, data migrations, dependency bumps, and infra or config
     changes. Flag any the PR touches, and call out anything that widens access, weakens
     validation or logs sensitive data.
-- **Verification (poor ⚠️ / decent 👀 / good ✅):** the behaviour is verified, where
-  that applies. Read the PR description (`gh pr view`) for evidence.
-  - Changes to what users see need end-to-end proof: screenshots or recordings,
-    before and after where possible. Changes that could affect performance need
-    profiling. Without them, Verification is poor.
-  - Edge cases are tested, or written down when they aren't. When only a note covers
-    one, read the code and link to it.
-- **Rollback cost (high ⚠️ / medium 👀 / low ✅):** the change can be undone once
-  merged. A two-way door you can walk back through is low. One-way doors, such as
-  destructive migrations, deleted data, published API contracts other teams consume,
-  or app releases users must update past, are high.
+- **Rollback (high ⚠️ / medium 👀 / low ✅):** the change can be undone once merged. A
+  two-way door you can walk back through is low. One-way doors, such as destructive
+  migrations, deleted data, published API contracts other teams consume, or app
+  releases users must update past, are high.
 - **Error detection (poor ⚠️ / decent 👀 / good ✅ / N/A ✅):** if this breaks in
   production, someone finds out before users report it. Look for swallowed errors and
   fallbacks that hide breakage. Critical flows should be monitored.
 
+Two things that used to be categories are handled elsewhere:
+
+- **Verification** becomes "Before you merge". Read the PR description (`gh pr view`)
+  for evidence. What it doesn't prove turns into a check there: changes to what users
+  see need screenshots or recordings, before and after where possible; changes that
+  could affect performance need profiling; untested edge cases need a test or a note.
+  An unproven "Safe because" fact also raises the rating (see Score).
+- **Alignment** with the PR description and linked issue is a normal finding when it
+  is off: a drive-by change, or code that does something the description doesn't
+  say. It doesn't go in the block.
+
 ## Score
 
-Score each verdict: ⚠️ = 3, 👀 = 2, ✅ = 1. Weights: Impact 2, Verification 2, Rollback
-cost 1.5, Error detection 1, Alignment 1.
+Score each verdict: ⚠️ = 3, 👀 = 2, ✅ = 1. Weights: Impact 2, Rollback 1.5, Error
+detection 1.
 
 Score = Σ(verdict × weight) / Σ(weights)
 
@@ -89,48 +90,110 @@ Score = Σ(verdict × weight) / Σ(weights)
 - medium: 1.5 to below 2.25
 - high: 2.25 and above
 
+Then, if the "Safe because" fact is unproven, raise the rating one level: low becomes
+medium, and medium becomes high. A change whose safety nobody has shown is riskier
+than its verdicts alone say.
+
 Keep the numbers to yourself. Don't put the score or the sum in the review.
 
 ## Output
 
-Put this block in the summary comment, right after `### Summary`. It is collapsed: the
-`<summary>` line is the one row readers see, with the rating and each category's
-verdict emoji in the order below; the rest shows when they open it.
+Put the block in the summary comment, right after `### Summary`, as a GitHub alert
+whose colour follows the rating:
+
+| Rating | Alert | Colour |
+| --- | --- | --- |
+| low | `[!TIP]` | green |
+| medium | `[!WARNING]` | yellow |
+| high | `[!CAUTION]` | red |
+
+GitHub titles the alert "Tip", "Warning" or "Caution" itself and takes no custom title,
+so the rating opens the first line inside it. Every line of the alert starts with `>`,
+blank ones too. The block is the same for every rating; only the alert changes.
+
+People read it in a few seconds, so keep it short: one line for the rating and why it's
+safe, one for the check, the three verdicts in a one-row table, and the reasons folded.
 
 ```
-<details>
-<summary><b>Merge risk: <low | medium | high></b> · Alignment <emoji> · Impact <emoji> · Verification <emoji> · Rollback <emoji> · Error detection <emoji></summary>
-
-**Safe because:** <the one fact>; <pointed at the line | walked it | unproven>
-
-**Alignment:** <verdict>
-- <gap that adds risk, with a file:line link where it helps>
-
-**Impact:** <verdict>
-- <gap>
-
-**Verification:** <verdict>
-- <gap>
-
-**Rollback cost:** <verdict>
-- <gap>
-
-**Error detection:** <verdict>
-- <gap>
-
-**Before you merge:** <the cheapest test or check that would catch the real bug>
-
-</details>
+> [!WARNING]
+> **Merge risk: medium**. Safe because <the one fact> (<walked it | pointed at the line | unproven>).
+>
+> **Before you merge:** <check>; <second check, if any>.
+>
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | <emoji> | <emoji> | <emoji> |
+>
+> <details>
+> <summary>Why</summary>
+>
+> - **<category> <emoji>:** <gap>
+>
+> </details>
 ```
 
-- List gaps only. A category with nothing to add is one line with its verdict.
-- Keep bullets short. Two or three per category at most.
-- Give the proof level on the "Safe because" line. Elsewhere, mention it only when a
-  fact is unproven; don't tag bullets with "pointed at the line" or "walked it".
+For example:
+
+```
+> [!WARNING]
+> **Merge risk: medium**. Safe because every consumer still passes `artworks` through `ArtworkRail.tsx:41` (walked it).
+>
+> **Before you merge:** scroll the Home rail on Android with 50+ artworks.
+>
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | 👀 | ✅ | 👀 |
+>
+> <details>
+> <summary>Why</summary>
+>
+> - **Impact 👀:** also renders on Home and Artist (`HomeArtworkRail.tsx:18`)
+> - **Error detection 👀:** a blank rail neither throws nor reports
+>
+> </details>
+```
+
+And a low one where every verdict is ✅, which needs no fold:
+
+```
+> [!TIP]
+> **Merge risk: low**. Safe because it's one config line, and deleting it reverts it (pointed at the line).
+>
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | ✅ | ✅ | ✅ |
+```
+
+Low uses `> [!TIP]` and high `> [!CAUTION]`; everything else is the same.
+
+### Rules for every rating
+
+- Word limits: the "Safe because" fact 20 words at most, each check 15, each Why
+  bullet 12. Name one file only where it is the proof, never a list of them. Cut "this
+  PR", "note that" and hedges.
+- The proof level goes in brackets at the end of the first line, and nowhere else
+  unless a fact is unproven.
+- The verdict table is always there, with the three columns in this order and only the
+  emoji in each cell (⚠️, 👀 or ✅; N/A counts as ✅). Centre the columns with `:---:`.
+- The Why fold has one bullet per category that isn't ✅, in the table's order:
+  `**<category> <emoji>:** <gap>`, one sentence each.
+- When every category is ✅, leave out the Why fold: the table says it. The exception
+  is a rating raised because the safe fact is unproven: keep the fold, with one bullet
+  that says so, `- **Raised to medium:** the safe fact is unproven`, so a yellow alert
+  over three green ticks is explained.
 - A blast-radius risk that is a real bug in this PR is a finding. Post it with the
   usual severity rules and refer to it here; don't write it twice.
-- Leave out "Before you merge" when nothing is worth checking.
-- Keep the `<details>` and `</details>` lines, the blank line after `<summary>` and the
-  blank line before each category, or GitHub won't render the Markdown inside, or
-  folds the next category into the bullet above it. Use `<b>` in the summary line; Markdown
-  doesn't render there.
+- Before you write "I did not check" or "no evidence that", check it if `git`, `gh` or
+  the files you can read would settle it, and report what you found. Only what you
+  can't settle here stays open.
+- Every open question gets a "Before you merge" check: a fact marked unproven, or a
+  Why bullet that names a fact you didn't or couldn't confirm. Name the concrete check:
+  the file to open, the command to run, the screen to try.
+- "Before you merge" is one line, never a list or task boxes: at most two checks,
+  joined by `; `, the one that would catch the worst break first.
+- Leave out "Before you merge" only when nothing is open.
+- In the alert, keep the blank `>` lines around the table and the `<details>` block,
+  and the blank `>` line after `<summary>`, or GitHub won't render the Markdown
+  inside.
+- No coloured dot or emoji next to the rating: the alert's colour already shows it,
+  and 🔴 would clash with the 🔴 blocking marker on findings.

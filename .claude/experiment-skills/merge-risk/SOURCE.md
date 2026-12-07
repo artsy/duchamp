@@ -21,5 +21,14 @@ Changes from upstream:
 - The block goes in the review summary, rates the whole PR even on a re-review, and
   sends real bugs through the normal findings instead of repeating them.
 - Wording tightened; Artsy examples for one-way doors.
-- The block is collapsed, like the review stats: one row with the rating and each
-  verdict, and the details when opened.
+- The block is a GitHub alert coloured by the rating: `[!TIP]` for low, `[!WARNING]`
+  for medium and `[!CAUTION]` for high. It is short to read: the rating and the safe
+  fact on one line, word limits, the three verdicts in a one-row table, and folded reasons
+  for only the categories with a gap.
+- Every open question, unproven fact or unchecked claim, gets a "Before you merge"
+  check, at most two on one line. Reviews used to leave it out.
+- Three categories instead of five. Alignment and Verification were dropped: on 39
+  reviews Alignment was ✅ on 37 and Verification 👀 on 30, so neither told readers
+  much. Verification's gaps become "Before you merge" checks, and an unproven safe
+  fact raises the rating one level. Alignment problems are normal findings. Weights
+  are Impact 2, Rollback 1.5, Error detection 1.
