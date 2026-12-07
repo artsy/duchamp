@@ -50,11 +50,8 @@ under "Before you merge".
 
 ## Categories
 
-Each category gets a verdict. Low risk looks like this:
+Three categories get a verdict. Low risk looks like this:
 
-- **Alignment (poor ⚠️ / decent 👀 / good ✅):** the code matches the PR description
-  and the linked issue, when there is one. Behaviour assumptions and drive-by changes
-  are written down.
 - **Impact (large ⚠️ / medium 👀 / small ✅):** the scope is contained and away from
   sensitive code. Use the blast radius above: layout shifts, breakage for consumers,
   other screens that render the same component, other services that read the same
@@ -63,31 +60,39 @@ Each category gets a verdict. Low risk looks like this:
     payments, PII, secrets, data migrations, dependency bumps, and infra or config
     changes. Flag any the PR touches, and call out anything that widens access, weakens
     validation or logs sensitive data.
-- **Verification (poor ⚠️ / decent 👀 / good ✅):** the behaviour is verified, where
-  that applies. Read the PR description (`gh pr view`) for evidence.
-  - Changes to what users see need end-to-end proof: screenshots or recordings,
-    before and after where possible. Changes that could affect performance need
-    profiling. Without them, Verification is poor.
-  - Edge cases are tested, or written down when they aren't. When only a note covers
-    one, read the code and link to it.
-- **Rollback cost (high ⚠️ / medium 👀 / low ✅):** the change can be undone once
-  merged. A two-way door you can walk back through is low. One-way doors, such as
-  destructive migrations, deleted data, published API contracts other teams consume,
-  or app releases users must update past, are high.
+- **Rollback (high ⚠️ / medium 👀 / low ✅):** the change can be undone once merged. A
+  two-way door you can walk back through is low. One-way doors, such as destructive
+  migrations, deleted data, published API contracts other teams consume, or app
+  releases users must update past, are high.
 - **Error detection (poor ⚠️ / decent 👀 / good ✅ / N/A ✅):** if this breaks in
   production, someone finds out before users report it. Look for swallowed errors and
   fallbacks that hide breakage. Critical flows should be monitored.
 
+Two things that used to be categories are handled elsewhere:
+
+- **Verification** becomes "Before you merge". Read the PR description (`gh pr view`)
+  for evidence. What it doesn't prove turns into a check there: changes to what users
+  see need screenshots or recordings, before and after where possible; changes that
+  could affect performance need profiling; untested edge cases need a test or a note.
+  An unproven "Safe because" fact also raises the rating (see Score).
+- **Alignment** with the PR description and linked issue is a normal finding when it
+  is off: a drive-by change, or code that does something the description doesn't
+  say. It doesn't go in the block.
+
 ## Score
 
-Score each verdict: ⚠️ = 3, 👀 = 2, ✅ = 1. Weights: Impact 2, Verification 2, Rollback
-cost 1.5, Error detection 1, Alignment 1.
+Score each verdict: ⚠️ = 3, 👀 = 2, ✅ = 1. Weights: Impact 2, Rollback 1.5, Error
+detection 1.
 
-Score = Σ(verdict × weight) / Σ(weights)
+Score = Σ(verdict × weight) / 4.5
 
 - low: below 1.5
 - medium: 1.5 to below 2.25
 - high: 2.25 and above
+
+Then, if the "Safe because" fact is unproven, raise the rating one level: low becomes
+medium, and medium becomes high. A change whose safety nobody has shown is riskier
+than its verdicts alone say.
 
 Keep the numbers to yourself. Don't put the score or the sum in the review.
 
@@ -107,7 +112,7 @@ so the rating opens the first line inside it. Every line of the alert starts wit
 blank ones too. The block is the same for every rating; only the alert changes.
 
 People read it in a few seconds, so keep it short: one line for the rating and why it's
-safe, one for the check, the five verdicts in a one-row table, and the reasons folded.
+safe, one for the check, the three verdicts in a one-row table, and the reasons folded.
 
 ```
 > [!WARNING]
@@ -115,9 +120,9 @@ safe, one for the check, the five verdicts in a one-row table, and the reasons f
 >
 > **Before you merge:** <check>; <second check, if any>.
 >
-> | Alignment | Impact | Verification | Rollback | Error detection |
-> | :---: | :---: | :---: | :---: | :---: |
-> | <emoji> | <emoji> | <emoji> | <emoji> | <emoji> |
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | <emoji> | <emoji> | <emoji> |
 >
 > <details>
 > <summary>Why</summary>
@@ -135,15 +140,14 @@ For example:
 >
 > **Before you merge:** scroll the Home rail on Android with 50+ artworks.
 >
-> | Alignment | Impact | Verification | Rollback | Error detection |
-> | :---: | :---: | :---: | :---: | :---: |
-> | ✅ | 👀 | ⚠️ | ✅ | 👀 |
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | 👀 | ✅ | 👀 |
 >
 > <details>
 > <summary>Why</summary>
 >
 > - **Impact 👀:** also renders on Home and Artist (`HomeArtworkRail.tsx:18`)
-> - **Verification ⚠️:** no device screenshots or recording
 > - **Error detection 👀:** a blank rail neither throws nor reports
 >
 > </details>
@@ -155,9 +159,9 @@ And a low one where every verdict is ✅, which needs no fold:
 > [!TIP]
 > **Merge risk: low**. Safe because it's one config line, and deleting it reverts it (pointed at the line).
 >
-> | Alignment | Impact | Verification | Rollback | Error detection |
-> | :---: | :---: | :---: | :---: | :---: |
-> | ✅ | ✅ | ✅ | ✅ | ✅ |
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | ✅ | ✅ | ✅ |
 ```
 
 Low uses `> [!TIP]` and high `> [!CAUTION]`; everything else is the same.
@@ -169,7 +173,7 @@ Low uses `> [!TIP]` and high `> [!CAUTION]`; everything else is the same.
   PR", "note that" and hedges.
 - The proof level goes in brackets at the end of the first line, and nowhere else
   unless a fact is unproven.
-- The verdict table is always there, with all five columns in this order and only the
+- The verdict table is always there, with the three columns in this order and only the
   emoji in each cell (⚠️, 👀 or ✅; N/A counts as ✅). Centre the columns with `:---:`.
 - The Why fold has one bullet per category that isn't ✅, in the table's order:
   `**<category> <emoji>:** <gap>`, one sentence each.

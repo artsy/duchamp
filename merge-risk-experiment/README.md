@@ -25,7 +25,7 @@ Leaving is the same in reverse: remove your login, or drop the label.
 Right after `### Summary`, as a GitHub alert whose colour follows the rating: green
 `[!TIP]` for low, yellow `[!WARNING]` for medium, red `[!CAUTION]` for high. Inside,
 one line with the rating and the fact the change is safe because of, one line with the
-check to run, the five verdicts in a one-row table, and folded reasons for the ones
+check to run, the three verdicts in a one-row table, and folded reasons for the ones
 that aren't ✅:
 
 ```
@@ -34,15 +34,14 @@ that aren't ✅:
 >
 > **Before you merge:** scroll the Home rail on Android with 50+ artworks.
 >
-> | Alignment | Impact | Verification | Rollback | Error detection |
-> | :---: | :---: | :---: | :---: | :---: |
-> | ✅ | 👀 | ⚠️ | ✅ | 👀 |
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | 👀 | ✅ | 👀 |
 >
 > <details>
 > <summary>Why</summary>
 >
 > - **Impact 👀:** also renders on Home and Artist (`HomeArtworkRail.tsx:18`)
-> - **Verification ⚠️:** no device screenshots or recording
 > - **Error detection 👀:** a blank rail neither throws nor reports
 >
 > </details>
@@ -54,9 +53,9 @@ A low one where every verdict is ✅ has no fold:
 > [!TIP]
 > **Merge risk: low**. Safe because it's one config line, and deleting it reverts it (pointed at the line).
 >
-> | Alignment | Impact | Verification | Rollback | Error detection |
-> | :---: | :---: | :---: | :---: | :---: |
-> | ✅ | ✅ | ✅ | ✅ | ✅ |
+> | Impact | Rollback | Error detection |
+> | :---: | :---: | :---: |
+> | ✅ | ✅ | ✅ |
 ```
 
 Readers tell the risk from the colour before they read a word. Every open question, a
@@ -64,9 +63,13 @@ fact the reviewer couldn't confirm, gets a "Before you merge" check, at most two
 line. GitHub titles the alert "Tip", "Warning" or "Caution" itself, so the rating opens
 its first line.
 
-- **Five categories.** Alignment with the description, Impact, Verification, Rollback
-  cost and Error detection, each rated ⚠️ / 👀 / ✅. A weighted score, kept out of the
-  comment, gives the overall rating; Impact and Verification count double.
+- **Three categories.** Impact, Rollback and Error detection, each rated ⚠️ / 👀 / ✅.
+  A weighted score, kept out of the comment, gives the overall rating; Impact counts
+  double. An unproven "Safe because" fact raises the rating one level.
+- **What was cut.** Verification was 👀 on 30 of 39 reviews, because the reviewer can't
+  run code; what it can't prove now becomes a "Before you merge" check instead.
+  Alignment was ✅ on 37 of 39, and a PR that strays from its description is already
+  a normal finding.
 - **Blast radius behind Impact.** The reviewer looks for breakage grep won't show:
   library source, API and GraphQL shapes, DB columns, feature flags, code a few hops
   away. It names the one fact the change is safe because of and how far it proved it.
