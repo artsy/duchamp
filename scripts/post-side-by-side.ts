@@ -112,6 +112,26 @@ export const latestClaudeSummary = (
   return { text, editable }
 }
 
+/**
+ * A summary comment that holds an earlier table, with Claude's summary put back in its
+ * place. Null for any other comment. For when this push's table posts on its own, so the
+ * PR doesn't show two tables.
+ */
+export const unfoldSummary = (comment: IssueComment): string | null => {
+  const body = comment.body ?? ""
+  if (
+    comment.user?.login !== "github-actions[bot]" ||
+    !body.includes(FOOTER_SENTINEL)
+  ) {
+    return null
+  }
+  const table = sideBySideTable(body)
+  const claude = table && claudeColumn(table)
+  return claude
+    ? `## Code Review\n\n${claude}\n\n${body.slice(body.lastIndexOf(FOOTER_SENTINEL))}`
+    : null
+}
+
 /** Claude's comment with the table in place of its summary, above its footer. */
 export const foldIntoSummary = (summaryBody: string, table: string): string =>
   `${table}\n\n${summaryBody.slice(summaryBody.lastIndexOf(FOOTER_SENTINEL))}`
@@ -285,8 +305,12 @@ export const buildSideBySide = (input: {
     `<tr>${columns.map(c => `<th width="${width}%">${c.name}</th>`).join("")}</tr>`,
     "<tr>",
     ...columns.flatMap(c => {
-      const rest = fitColumn(c.rest, Math.floor(max / 3))
-      const marked = fitColumn(c.marked, max - rest.length)
+      // The summary takes what it needs, leaving the inline list at least a third.
+      const marked = fitColumn(
+        c.marked,
+        max - Math.min(c.rest.length, Math.floor(max / 3))
+      )
+      const rest = fitColumn(c.rest, max - marked.length)
       const text = [
         c.markers ? `${c.markers[0]}\n${marked}\n${c.markers[1]}` : marked,
         rest,
@@ -449,6 +473,26 @@ const main = (): void => {
     ) as IssueComment
     keepId = posted.id
     console.log(`Side-by-side review posted: comment ${keepId}`)
+
+    for (const comment of issueComments.filter(isReviewSummary)) {
+      const unfolded = unfoldSummary(comment)
+      if (!unfolded) continue
+      try {
+        gh(
+          [
+            "api",
+            "-X",
+            "PATCH",
+            `repos/${repo}/issues/comments/${comment.id}`,
+            "-F",
+            "body=@-",
+          ],
+          unfolded
+        )
+      } catch {
+        console.log(`::warning::Could not take the table out of ${comment.id}`)
+      }
+    }
   }
 
   for (const comment of earlierSideBySide(issueComments, keepId)) {

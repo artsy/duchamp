@@ -13,6 +13,7 @@ import {
   ranReviewers,
   SIDE_BY_SIDE_MARKER,
   stripTitle,
+  unfoldSummary,
 } from "./post-side-by-side"
 import {
   CLAUDE_REVIEW_END,
@@ -90,6 +91,41 @@ describe("latestClaudeSummary", () => {
 
   it("is null with no summary", () => {
     expect(latestClaudeSummary([], HEAD)).toBeNull()
+  })
+})
+
+describe("unfoldSummary", () => {
+  const footer = `${FOOTER_SENTINEL}\n<details>stats</details>\n\n${reviewMarker(OLD)}`
+  const table = buildSideBySide({
+    claude: "## Code Review\n### Summary\nClaude's notes",
+    claudeInline: "",
+    others: [{ name: "Gemini", summary: "Gemini's notes", inline: "" }],
+    headSha: OLD,
+  })
+  const folded = {
+    id: 1,
+    user: bot("github-actions[bot]"),
+    body: foldIntoSummary(`## Code Review\nx\n\n${footer}`, table),
+  }
+
+  it("puts Claude's summary back in place of the table, keeping the footer", () => {
+    expect(unfoldSummary(folded)).toBe(
+      `## Code Review\n\n### Summary\nClaude's notes\n\n${footer}`
+    )
+  })
+
+  it("still reads as Claude's previous review once unfolded", () => {
+    const body = unfoldSummary(folded) ?? ""
+    expect(findPreviousReview([body])?.sha).toBe(OLD)
+    expect(findPreviousGeminiReview([body])).toBeNull()
+  })
+
+  it("leaves other comments alone", () => {
+    expect(unfoldSummary({ ...folded, user: bot("claude[bot]") })).toBeNull()
+    expect(
+      unfoldSummary({ ...folded, body: `## Code Review\nx\n\n${footer}` })
+    ).toBeNull()
+    expect(unfoldSummary({ ...folded, body: table })).toBeNull()
   })
 })
 
@@ -460,6 +496,18 @@ describe("buildSideBySide", () => {
     expect(end).toBeGreaterThan(start)
     expect(body.slice(start, end)).toContain("…cut to fit the comment.")
     expect(body.length).toBeLessThan(65_536)
+  })
+
+  it("gives a short summary's room to the inline list", () => {
+    const inline = `---\n\n**Inline comments (1)**\n- \`a.ts:1\` ${"z".repeat(MAX_COLUMN_CHARS / 2)}`
+    const body = buildSideBySide({
+      claude: "short",
+      claudeInline: inline,
+      others: [{ name: "Gemini", summary: "ok", inline: "" }],
+      headSha: HEAD,
+    })
+    expect(body).toContain(inline)
+    expect(body).not.toContain("…cut to fit the comment.")
   })
 
   it("says when Gemini returned nothing", () => {
