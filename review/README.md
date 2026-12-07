@@ -191,7 +191,9 @@ the marker from the latest `github-actions[bot]` comment and picks a mode:
 
 For PRs in the [replies experiment](../replies-experiment/README.md), a re-review also
 reads the replies to the reviewer's earlier inline comments, so a finding the author
-answered doesn't come back.
+answered doesn't come back. For PRs in the
+[conversations experiment](../conversations-experiment/README.md), Claude also answers
+those replies straight away, in the thread, without waiting for the next push.
 
 Other PRs get a full review on every push and no marker.
 

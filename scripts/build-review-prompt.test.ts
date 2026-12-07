@@ -20,6 +20,7 @@ import {
   geminiModelFor,
   hasSecurityLabel,
   inBestPractices,
+  inConversations,
   inGemini,
   inLeanReviews,
   inLiteLLM,
@@ -504,6 +505,27 @@ describe("inBestPractices", () => {
     expect(inBestPractices("someone", [], "Artsy/Eigen")).toBe(true)
     expect(inBestPractices("someone", [], "artsy/force")).toBe(false)
     expect(inBestPractices("someone", [])).toBe(false)
+  })
+})
+
+describe("inConversations", () => {
+  it("includes listed authors, in any case, from its own list", () => {
+    mockFiles({ "participants.yml": "participants:\n  - MounirDhahri\n" })
+    expect(inConversations("mounirdhahri", [])).toBe(true)
+    expect(
+      mockFs.readFileSync.mock.calls.map(([p]) => String(p))
+    ).toContainEqual(
+      expect.stringContaining(
+        path.join("conversations-experiment", "participants.yml")
+      )
+    )
+  })
+
+  it("includes any PR with the label, and leaves out everyone else", () => {
+    mockFiles({ "participants.yml": "participants:\n  - MounirDhahri\n" })
+    expect(inConversations("someone", ["AI-Review-Conversations"])).toBe(true)
+    expect(inConversations("someone", ["bug"])).toBe(false)
+    expect(inConversations(undefined, [])).toBe(false)
   })
 })
 

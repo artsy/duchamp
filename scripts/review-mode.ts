@@ -54,12 +54,13 @@ export const MAX_DELTA_DIFF_BYTES = MAX_DIFF_BYTES - FIXED_PARTS_BYTES
 /** GraphQL returns Bot logins without the [bot] suffix. */
 const INLINE_AUTHOR = "claude"
 /** People whose replies reach the prompt, besides the PR's author. */
-const WRITE_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"]
+export const WRITE_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"]
 const MAX_REPLIES_BYTES = 6_000
 const MAX_FINDING_CHARS = 300
 const MAX_REPLY_CHARS = 600
 
 export interface ThreadComment {
+  databaseId?: number
   author: { __typename: string; login: string } | null
   authorAssociation: string
   body: string
@@ -69,6 +70,8 @@ export interface ThreadComment {
 }
 
 export interface ReviewThread {
+  id?: string
+  isResolved?: boolean
   path: string
   comments: { nodes: ThreadComment[] }
 }
@@ -164,9 +167,12 @@ const THREADS_QUERY = `
       pullRequest(number: $pr) {
         reviewThreads(last: 100) {
           nodes {
+            id
+            isResolved
             path
             comments(first: 30) {
               nodes {
+                databaseId
                 author { __typename login }
                 authorAssociation
                 body

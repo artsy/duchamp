@@ -318,7 +318,8 @@ export const parseCustomHeaders = (
 export const askJudge = async (
   system: string,
   content: string,
-  schema: Record<string, unknown>
+  schema: Record<string, unknown>,
+  model = JUDGE_MODEL
 ): Promise<unknown> => {
   const response = await fetch(judgeUrl(), {
     method: "POST",
@@ -329,7 +330,7 @@ export const askJudge = async (
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify({
-      model: JUDGE_MODEL,
+      model,
       max_tokens: 16_000,
       system,
       messages: [{ role: "user", content }],

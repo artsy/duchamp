@@ -281,7 +281,7 @@ const gh = (args: string[], input?: string): string =>
     stdio: ["pipe", "pipe", "inherit"],
   })
 
-const ghList = <T>(endpoint: string): T[] =>
+export const ghList = <T>(endpoint: string): T[] =>
   gh(["api", "--paginate", endpoint, "--jq", ".[] | @json"])
     .split("\n")
     .filter(line => line.length > 0)

@@ -121,6 +121,104 @@ jobs:
             ${{ steps.experiment.outputs.litellm == 'true' && steps.experiment.outputs.litellm_edge_header != '' && secrets.litellm-edge-token != '' && format('{0}: {1}', steps.experiment.outputs.litellm_edge_header, secrets.litellm-edge-token) || '' }}
           VOLLEY_URL: https://volley.artsy.net/report
 
+  # Answers replies on the review's own inline threads, in the thread. Runs only where the
+  # caller lists `pull_request_review_comment`, and only for PRs in the conversations
+  # experiment. Comments posted with github.token start no workflow, so its own answers
+  # can't set it off again. See conversations-experiment/README.md.
+  conversation:
+    if: >-
+      github.event_name == 'pull_request_review_comment' &&
+      github.event.action == 'created' &&
+      github.event.comment.in_reply_to_id &&
+      github.event.comment.user.type != 'Bot' &&
+      (contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) ||
+       github.event.comment.user.login == github.event.pull_request.user.login) &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One answer at a time per thread, so two quick replies get two answers in order.
+    concurrency:
+      group: claude-conversation-${{ github.repository }}-${{ github.event.pull_request.number }}-${{ github.event.comment.in_reply_to_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: write # Required for resolveReviewThread GraphQL mutation
+      pull-requests: write
+    steps:
+      - name: Checkout tooling repo
+        uses: actions/checkout@v4
+        with:
+          repository: artsy/duchamp
+          ref: main
+          path: .tooling
+
+      # Most replies are on threads people started, or on PRs outside the experiment.
+      # Settle that before installing anything. The script checks again.
+      - name: Check the thread and enrolment
+        id: gate
+        run: |
+          root=$(gh api "repos/$REPO/pulls/comments/$ROOT_ID" --jq .user.login)
+          if [ "$root" != "claude[bot]" ]; then
+            echo "Not a thread the review started"; exit 0
+          fi
+          list=.tooling/conversations-experiment/participants.yml
+          if [ "$LABELLED" != "true" ] &&
+             ! grep -qE '^everyone:[[:space:]]*true' "$list" &&
+             ! grep -qiE "^[[:space:]]*-[[:space:]]*${PR_AUTHOR}[[:space:]]*$" "$list"; then
+            echo "Not in the conversations experiment"; exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ROOT_ID: ${{ github.event.comment.in_reply_to_id }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'ai-review-conversations') }}
+
+      - name: Setup Node.js
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Enable Corepack
+        if: steps.gate.outputs.run == 'true'
+        run: corepack enable
+
+      - name: Install tooling dependencies
+        if: steps.gate.outputs.run == 'true'
+        run: yarn install --frozen-lockfile
+        working-directory: .tooling
+        env:
+          YARN_IGNORE_PATH: 1
+
+      - name: Check experiments
+        if: steps.gate.outputs.run == 'true'
+        id: experiment
+        run: npx ts-node .tooling/scripts/build-review-prompt.ts --check-experiment
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HAS_LITELLM_KEY: ${{ secrets.litellm-api-key != '' }}
+          HAS_ANTHROPIC_KEY: ${{ secrets.anthropic-api-key != '' }}
+
+      - name: Answer the reply
+        if: steps.gate.outputs.run == 'true'
+        run: npx ts-node .tooling/scripts/review-conversation.ts
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ steps.experiment.outputs.litellm == 'true' && secrets.litellm-api-key || secrets.anthropic-api-key }}
+          ANTHROPIC_BASE_URL: ${{ steps.experiment.outputs.litellm == 'true' && steps.experiment.outputs.litellm_base_url || '' }}
+          ANTHROPIC_CUSTOM_HEADERS: |-
+            ${{ steps.experiment.outputs.litellm_headers }}
+            ${{ steps.experiment.outputs.litellm == 'true' && steps.experiment.outputs.litellm_edge_header != '' && secrets.litellm-edge-token != '' && format('{0}: {1}', steps.experiment.outputs.litellm_edge_header, secrets.litellm-edge-token) || '' }}
+          VOLLEY_URL: https://volley.artsy.net/report
+
   check:
     runs-on: ubuntu-latest
     concurrency:
@@ -129,8 +227,10 @@ jobs:
     # Fast-path exclusions: drafts, bots, dependabot, renovate, in-progress label (zero overhead).
     # Claude's own PRs are the one bot exception, from a branch in this repo only; see
     # isReviewedBotPr in scripts/check-pr-exclusions.js, which names the same login.
-    # `closed` only reaches here from callers in the outcome experiment; it never starts a review.
+    # `closed` only reaches here from callers in the outcome experiment, and review-comment
+    # events from callers in the conversations experiment; neither starts a review.
     if: |
+      github.event_name == 'pull_request' &&
       github.event.action != 'closed' &&
       github.event.pull_request.draft == false &&
       (!contains(github.event.pull_request.user.login, '[bot]') ||
