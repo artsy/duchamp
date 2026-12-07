@@ -93,52 +93,86 @@ Keep the numbers to yourself. Don't put the score or the sum in the review.
 
 ## Output
 
-Put this block in the summary comment, right after `### Summary`. It is collapsed: the
-`<summary>` line is the one row readers see, with a dot for the rating, the rating and
-each category's verdict emoji in the order below. The rest shows when they open it:
-the "Safe because" line, one table with every category, and the check to run.
+Put the block in the summary comment, right after `### Summary`. How loud it is
+follows the rating: one plain line when the risk is low, a GitHub alert when it is
+medium (`[!WARNING]`) or high (`[!CAUTION]`).
+
+### Low
+
+One line, no table, no fold:
 
 ```
-<details>
-<summary><b><dot> Merge risk: <low | medium | high></b> · Alignment <emoji> · Impact <emoji> · Verification <emoji> · Rollback <emoji> · Error detection <emoji></summary>
+🟢 **Merge risk: low**. <the one fact it's safe because of>.
+```
 
-**Safe because:** <the one fact>; <pointed at the line | walked it | unproven>
+For example: `🟢 **Merge risk: low**. One config line; deleting it reverts the change.`
 
-| Category | Verdict | Why |
-| --- | --- | --- |
-| Alignment | <verdict> <emoji> | <gap, or empty> |
-| Impact | <verdict> <emoji> | <gap, or empty> |
-| Verification | <verdict> <emoji> | <gap, or empty> |
-| Rollback cost | <verdict> <emoji> | <gap, or empty> |
-| Error detection | <verdict> <emoji> | <gap, or empty> |
+If something is still open (see the "Before you merge" rules below), add its checks as
+a task list right under the line:
 
-**Before you merge:** <the cheapest test or check that would catch the real bug>
+```
+🟢 **Merge risk: low**. <the one fact>.
+- [ ] <check>
+```
 
-</details>
+### Medium and high
+
+A GitHub alert: `[!WARNING]` for medium, `[!CAUTION]` for high. GitHub titles the alert
+"Warning" or "Caution" itself and takes no custom title, so the rating is the first line
+inside it. Every line of the alert starts with `>`, blank ones too.
+
+```
+> [!WARNING]
+> **Merge risk: medium**
+>
+> **Safe because:** <the one fact>; <pointed at the line | walked it | unproven>
+>
+> **Before you merge:**
+> - [ ] <check>
+>
+> <details>
+> <summary>Alignment <emoji> · Impact <emoji> · Verification <emoji> · Rollback <emoji> · Error detection <emoji></summary>
+>
+> | Category | Verdict | Why |
+> | --- | --- | --- |
+> | Alignment | <verdict> <emoji> | <gap, or empty> |
+> | Impact | <verdict> <emoji> | <gap, or empty> |
+> | Verification | <verdict> <emoji> | <gap, or empty> |
+> | Rollback cost | <verdict> <emoji> | <gap, or empty> |
+> | Error detection | <verdict> <emoji> | <gap, or empty> |
+>
+> </details>
 ```
 
 For example:
 
 ```
-<details>
-<summary><b>🟡 Merge risk: medium</b> · Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
-
-**Safe because:** the rail's only consumers pass `artworks` through `ArtworkRail.tsx:41`, which this PR keeps; walked it
-
-| Category | Verdict | Why |
-| --- | --- | --- |
-| Alignment | good ✅ | |
-| Impact | medium 👀 | `ArtworkRail` also renders on Home and Artist pages (`HomeArtworkRail.tsx:18`) |
-| Verification | poor ⚠️ | No before/after screenshots or recording of the rail on a device |
-| Rollback cost | low ✅ | |
-| Error detection | decent 👀 | A blank rail would not throw; nothing reports an empty render |
-
-**Before you merge:** scroll the Home rail on Android with 50+ artworks.
-
-</details>
+> [!WARNING]
+> **Merge risk: medium**
+>
+> **Safe because:** the rail's only consumers pass `artworks` through `ArtworkRail.tsx:41`, which this PR keeps; walked it
+>
+> **Before you merge:**
+> - [ ] Scroll the Home rail on Android with 50+ artworks
+>
+> <details>
+> <summary>Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
+>
+> | Category | Verdict | Why |
+> | --- | --- | --- |
+> | Alignment | good ✅ | |
+> | Impact | medium 👀 | `ArtworkRail` also renders on Home and Artist pages (`HomeArtworkRail.tsx:18`) |
+> | Verification | poor ⚠️ | No before/after screenshots or recording of the rail on a device |
+> | Rollback cost | low ✅ | |
+> | Error detection | decent 👀 | A blank rail would not throw; nothing reports an empty render |
+>
+> </details>
 ```
 
-- The dot shows the overall rating: 🟢 low, 🟡 medium, 🔴 high.
+High is the same with `> [!CAUTION]` and `**Merge risk: high**`.
+
+### Rules for every rating
+
 - The table always has all five rows, in this order. The Verdict cell is the verdict
   word and its emoji, the same emoji as in the `<summary>` row: `good ✅`,
   `medium 👀`, `N/A ✅`. Never write the verdict word alone.
@@ -153,13 +187,16 @@ For example:
 - Before you write "I did not check" or "no evidence that", check it if `git`, `gh` or
   the files you can read would settle it, and report what you found. Only what you
   can't settle here stays open.
-- Every open question gets a "Before you merge" line. That means a "Safe because" fact
-  marked unproven, or a cell that names a fact you didn't or couldn't confirm. Name
-  the concrete check that would settle it: the file to open, the command to run, the
-  screen to try. When there are several, give the one that would catch the worst
-  break first, and at most three in all, separated by `; `.
+- Every open question gets a "Before you merge" check, as a `- [ ]` task-list item the
+  author can tick. That means a "Safe because" fact marked unproven, or a cell that
+  names a fact you didn't or couldn't confirm. Name the concrete check that would
+  settle it: the file to open, the command to run, the screen to try. Put the one
+  that would catch the worst break first, and give at most three.
 - Leave out "Before you merge" only when nothing is open: the "Safe because" fact is
   pointed at or walked, and no cell leaves a fact unconfirmed.
-- Keep the `<details>` and `</details>` lines, the blank line after `<summary>`, and a
-  blank line before and after the table, or GitHub won't render the Markdown inside.
-  Use `<b>` in the summary line; Markdown doesn't render there.
+- In the alert, keep the blank `>` lines around the `<details>` block and the table,
+  and the blank `>` line after `<summary>`, or GitHub won't render the Markdown
+  inside. Markdown doesn't render inside `<summary>`, so it holds plain text and
+  emoji only.
+- No coloured dot on medium or high: the alert's colour already shows it, and 🔴
+  would clash with the 🔴 blocking marker on findings.
