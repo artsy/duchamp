@@ -176,9 +176,40 @@ prompt: |
 
     expect(result).toBeNull()
     expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining("Failed to parse .claude-review.yml")
+      expect.stringContaining("Failed to parse .agent-review.yml")
     )
     consoleSpy.mockRestore()
+  })
+})
+
+describe("loadRepoConfig with the old name", () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it("still reads .claude-review.yml, with a deprecation warning", () => {
+    const logSpy = jest.spyOn(console, "log").mockImplementation()
+    mockFiles({ ".claude-review.yml": "context: Rails\n" })
+
+    expect(loadRepoConfig()?.context).toBe("Rails")
+    expect(logSpy).toHaveBeenCalledWith(
+      expect.stringContaining(".claude-review.yml is deprecated")
+    )
+    logSpy.mockRestore()
+  })
+
+  it("prefers .agent-review.yml when both exist, without a warning", () => {
+    const logSpy = jest.spyOn(console, "log").mockImplementation()
+    mockFiles({
+      ".agent-review.yml": "context: New\n",
+      ".claude-review.yml": "context: Old\n",
+    })
+
+    expect(loadRepoConfig()?.context).toBe("New")
+    expect(logSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining("deprecated")
+    )
+    logSpy.mockRestore()
   })
 })
 
@@ -196,7 +227,7 @@ describe("buildPrompt", () => {
   it("uses the repo's custom prompt instead of the review prompt", () => {
     mockFiles({
       "prompt.md": REVIEW_PROMPT,
-      ".claude-review.yml":
+      ".agent-review.yml":
         "prompt: |\n  You are a custom security reviewer.\n  Only look for security issues.\n",
     })
 
@@ -210,7 +241,7 @@ describe("buildPrompt", () => {
   it("includes repo context when configured", () => {
     mockFiles({
       "prompt.md": REVIEW_PROMPT,
-      ".claude-review.yml": "context: |\n  This is a Rails API.\n",
+      ".agent-review.yml": "context: |\n  This is a Rails API.\n",
     })
 
     const result = buildPrompt()
@@ -223,7 +254,7 @@ describe("buildPrompt", () => {
   it("includes focus areas when configured", () => {
     mockFiles({
       "prompt.md": REVIEW_PROMPT,
-      ".claude-review.yml":
+      ".agent-review.yml":
         'focus_areas:\n  - "Watch for N+1 queries"\n  - "Check authentication"\n',
     })
 
@@ -237,7 +268,7 @@ describe("buildPrompt", () => {
   it("includes ignore paths when configured", () => {
     mockFiles({
       "prompt.md": REVIEW_PROMPT,
-      ".claude-review.yml": 'ignore_paths:\n  - "**/*.generated.ts"\n',
+      ".agent-review.yml": 'ignore_paths:\n  - "**/*.generated.ts"\n',
     })
 
     const result = buildPrompt()
@@ -1233,7 +1264,7 @@ describe("resolveRelatedRepos", () => {
     ])
     expect(mockGit).toHaveBeenCalledWith(
       "git",
-      ["show", "origin/main:.claude-review.yml"],
+      ["show", "origin/main:.agent-review.yml"],
       expect.anything()
     )
     expect(cloneCalls()).toHaveLength(1)
@@ -1241,12 +1272,26 @@ describe("resolveRelatedRepos", () => {
 
   it("ignores related repos that only the PR head lists", () => {
     mockFiles({
-      ".claude-review.yml": 'related_repos:\n  - "artsy/gravity"\n',
+      ".agent-review.yml": 'related_repos:\n  - "artsy/gravity"\n',
     })
     mockBaseConfig("context: Rails\n")
 
     expect(resolveRelatedRepos(true)).toEqual([])
     expect(cloneCalls()).toHaveLength(0)
+  })
+
+  it("falls back to .claude-review.yml on the default branch", () => {
+    mockGit.mockImplementation((_cmd: string, args: string[]) => {
+      if (args[0] === "show") {
+        if (args[1] === "origin/main:.claude-review.yml") {
+          return config
+        }
+        throw new Error("fatal: path does not exist")
+      }
+      return ""
+    })
+
+    expect(resolveRelatedRepos(true)).toHaveLength(1)
   })
 
   it("does nothing when the default branch has no config", () => {
@@ -1264,12 +1309,12 @@ describe("resolveRelatedRepos", () => {
 
     expect(mockGit).toHaveBeenCalledWith(
       "git",
-      ["show", "origin/main:.claude-review.yml"],
+      ["show", "origin/main:.agent-review.yml"],
       expect.anything()
     )
     expect(mockGit).not.toHaveBeenCalledWith(
       "git",
-      ["show", "origin/foo:.claude-review.yml"],
+      ["show", "origin/foo:.agent-review.yml"],
       expect.anything()
     )
   })

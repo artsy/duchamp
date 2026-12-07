@@ -218,7 +218,7 @@ the steps, and a prompt to paste into Claude Code that does them.
 - Reviews with `review/prompt.md` at `high` effort: severity-marked comments
   (`blocking:` / `required:` / `nit:` / `q:`) and a Request Changes / Needs Discussion
   / Approve verdict (see `review/README.md`)
-- Customizable review focus via `.claude-review.yml` config file
+- Customizable review focus via `.agent-review.yml` config file
 - After the first review, re-reviews of only what changed since, with the earlier
   findings checked against the new code (see [Re-reviews](../review/README.md#re-reviews))
 - A summary comment with a collapsed "Review stats" block: model, cost, turns and
@@ -269,7 +269,13 @@ You can get an API key from https://console.anthropic.com/settings/keys.
 
 **Repo Configuration:**
 
-Create a `.claude-review.yml` file in your repository root to customize reviews:
+Create a `.agent-review.yml` file in your repository root to customize reviews:
+
+> [!NOTE]
+> `.agent-review.yml` was called `.claude-review.yml`. The old name is deprecated: the
+> review still reads it when `.agent-review.yml` is missing, and warns on each run.
+> Rename the file (`git mv .claude-review.yml .agent-review.yml`); nothing inside it
+> changes.
 
 ```yaml
 focus_areas:
@@ -302,7 +308,7 @@ context: |
 Repos can configure custom PR exclusions to skip AI review for specific PRs:
 
 ```yaml
-# .claude-review.yml
+# .agent-review.yml
 exclude:
   title_patterns:
     - "eigen query map" # Case-insensitive regex

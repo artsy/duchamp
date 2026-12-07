@@ -1,7 +1,7 @@
 # Related-repos experiment
 
 An opt-in addition to the [AI PR review](../review/README.md). Reviews of PRs in it can
-read the other Artsy repos listed in the repo's `.claude-review.yml` `related_repos`,
+read the other Artsy repos listed in the repo's `.agent-review.yml` `related_repos`,
 such as metaphysics when reviewing eigen. It is separate from the
 [lean reviews experiment](../lean-reviews-experiment/README.md), which it used to be part of: a PR
 can be in either, both or neither.
@@ -26,7 +26,7 @@ Datadog tags each review `related_repos:true` when it read at least one related 
 A review in this experiment can read other Artsy repos, so it can tell when a field
 already exists in metaphysics, or when logic added to a client belongs in metaphysics
 instead.
-A repo lists them in `.claude-review.yml`:
+A repo lists them in `.agent-review.yml`:
 
 ```yaml
 related_repos:
@@ -42,7 +42,7 @@ Changes another repo would need go under Suggestions, never Blocking. Every othe
 review ignores the list.
 
 Only `artsy/<name>` entries count, the repo under review is dropped, and the list is
-capped at five. The list is read from the default branch's `.claude-review.yml`,
+capped at five. The list is read from the default branch's `.agent-review.yml`,
 not the PR's and not the PR's base branch. The author picks the base, and could point
 the PR at a branch they pushed with their own list. A PR can't grant its own review
 access to a repo, so adding one takes a change merged into the default branch. A PR

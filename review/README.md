@@ -204,7 +204,7 @@ experiment accepts that, now for every PR since lean reviews went to everyone. S
 
 ## Precedence
 
-1. A repo's `.claude-review.yml` `prompt:` field replaces `prompt.md`.
+1. A repo's `.agent-review.yml` `prompt:` field replaces `prompt.md`.
 2. The repo's `context`, `focus_areas`, and `ignore_paths` are appended to whichever
    prompt applies.
 3. PRs in the [related-repos experiment](../related-repos-experiment/README.md) also

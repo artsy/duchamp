@@ -255,7 +255,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-          sparse-checkout: .claude-review.yml
+          # .claude-review.yml is the config's deprecated name, still read when
+          # .agent-review.yml is missing.
+          sparse-checkout: |
+            .agent-review.yml
+            .claude-review.yml
           sparse-checkout-cone-mode: false
 
       - name: Checkout tooling repo
@@ -290,11 +294,15 @@ jobs:
             const title = context.payload.pull_request.title;
 
             // Read config from checked-out file
+            // .claude-review.yml is the config's deprecated name.
             let configContent = null;
-            try {
-              configContent = fs.readFileSync('.claude-review.yml', 'utf8');
-            } catch {
-              // No config file, use defaults only
+            for (const name of ['.agent-review.yml', '.claude-review.yml']) {
+              if (!fs.existsSync(name)) continue;
+              configContent = fs.readFileSync(name, 'utf8');
+              if (name === '.claude-review.yml') {
+                core.warning('.claude-review.yml is deprecated. Rename it to .agent-review.yml; the review still reads the old name for now.');
+              }
+              break;
             }
 
             const result = checkTitleExclusion(title, configContent);
