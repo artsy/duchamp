@@ -25,7 +25,8 @@ Leaving is the same in reverse: remove your login, or drop the label.
 Right after `### Summary`, as a GitHub alert whose colour follows the rating: green
 `[!TIP]` for low, yellow `[!WARNING]` for medium, red `[!CAUTION]` for high. Inside,
 one line with the rating and the fact the change is safe because of, one line with the
-check to run, and the verdicts folded, with reasons only for the ones that aren't ✅:
+check to run, the five verdicts in a one-row table, and folded reasons for the ones
+that aren't ✅:
 
 ```
 > [!WARNING]
@@ -33,23 +34,29 @@ check to run, and the verdicts folded, with reasons only for the ones that aren'
 >
 > **Before you merge:** scroll the Home rail on Android with 50+ artworks.
 >
-> <details>
-> <summary>Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
+> | Alignment | Impact | Verification | Rollback | Error detection |
+> | :---: | :---: | :---: | :---: | :---: |
+> | ✅ | 👀 | ⚠️ | ✅ | 👀 |
 >
-> | | Why |
-> | --- | --- |
-> | Impact 👀 | Also renders on Home and Artist (`HomeArtworkRail.tsx:18`) |
-> | Verification ⚠️ | No device screenshots or recording |
-> | Error detection 👀 | A blank rail neither throws nor reports |
+> <details>
+> <summary>Why</summary>
+>
+> - **Impact 👀:** also renders on Home and Artist (`HomeArtworkRail.tsx:18`)
+> - **Verification ⚠️:** no device screenshots or recording
+> - **Error detection 👀:** a blank rail neither throws nor reports
 >
 > </details>
 ```
 
-A low one with nothing open is a single line in green:
+A low one where every verdict is ✅ has no fold:
 
 ```
 > [!TIP]
 > **Merge risk: low**. Safe because it's one config line, and deleting it reverts it (pointed at the line).
+>
+> | Alignment | Impact | Verification | Rollback | Error detection |
+> | :---: | :---: | :---: | :---: | :---: |
+> | ✅ | ✅ | ✅ | ✅ | ✅ |
 ```
 
 Readers tell the risk from the colour before they read a word. Every open question, a

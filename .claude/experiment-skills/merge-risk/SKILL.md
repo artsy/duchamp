@@ -107,7 +107,7 @@ so the rating opens the first line inside it. Every line of the alert starts wit
 blank ones too. The block is the same for every rating; only the alert changes.
 
 People read it in a few seconds, so keep it short: one line for the rating and why it's
-safe, one for the check, and the verdicts folded.
+safe, one for the check, the five verdicts in a one-row table, and the reasons folded.
 
 ```
 > [!WARNING]
@@ -115,12 +115,14 @@ safe, one for the check, and the verdicts folded.
 >
 > **Before you merge:** <check>; <second check, if any>.
 >
-> <details>
-> <summary>Alignment <emoji> · Impact <emoji> · Verification <emoji> · Rollback <emoji> · Error detection <emoji></summary>
+> | Alignment | Impact | Verification | Rollback | Error detection |
+> | :---: | :---: | :---: | :---: | :---: |
+> | <emoji> | <emoji> | <emoji> | <emoji> | <emoji> |
 >
-> | | Why |
-> | --- | --- |
-> | <category> <emoji> | <gap> |
+> <details>
+> <summary>Why</summary>
+>
+> - **<category> <emoji>:** <gap>
 >
 > </details>
 ```
@@ -133,23 +135,29 @@ For example:
 >
 > **Before you merge:** scroll the Home rail on Android with 50+ artworks.
 >
-> <details>
-> <summary>Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
+> | Alignment | Impact | Verification | Rollback | Error detection |
+> | :---: | :---: | :---: | :---: | :---: |
+> | ✅ | 👀 | ⚠️ | ✅ | 👀 |
 >
-> | | Why |
-> | --- | --- |
-> | Impact 👀 | Also renders on Home and Artist (`HomeArtworkRail.tsx:18`) |
-> | Verification ⚠️ | No device screenshots or recording |
-> | Error detection 👀 | A blank rail neither throws nor reports |
+> <details>
+> <summary>Why</summary>
+>
+> - **Impact 👀:** also renders on Home and Artist (`HomeArtworkRail.tsx:18`)
+> - **Verification ⚠️:** no device screenshots or recording
+> - **Error detection 👀:** a blank rail neither throws nor reports
 >
 > </details>
 ```
 
-And a low one with nothing open, which needs no fold:
+And a low one where every verdict is ✅, which needs no fold:
 
 ```
 > [!TIP]
 > **Merge risk: low**. Safe because it's one config line, and deleting it reverts it (pointed at the line).
+>
+> | Alignment | Impact | Verification | Rollback | Error detection |
+> | :---: | :---: | :---: | :---: | :---: |
+> | ✅ | ✅ | ✅ | ✅ | ✅ |
 ```
 
 Low uses `> [!TIP]` and high `> [!CAUTION]`; everything else is the same.
@@ -157,30 +165,28 @@ Low uses `> [!TIP]` and high `> [!CAUTION]`; everything else is the same.
 ### Rules for every rating
 
 - Word limits: the "Safe because" fact 20 words at most, each check 15, each Why
-  cell 12. Name one file only where it is the proof, never a list of them. Cut "this
+  bullet 12. Name one file only where it is the proof, never a list of them. Cut "this
   PR", "note that" and hedges.
 - The proof level goes in brackets at the end of the first line, and nowhere else
   unless a fact is unproven.
-- The table holds only the categories with a gap, the ones not ✅, in the order of the
-  `<summary>` row. The first cell is the category and its emoji (`Impact 👀`); the Why
-  cell is one sentence, with no line breaks or bullets, and a `|` inside it written
-  `\|`, or the table breaks.
-- When every category is ✅, leave out the `<details>` fold: the colour and the first
-  line say it.
+- The verdict table is always there, with all five columns in this order and only the
+  emoji in each cell (⚠️, 👀 or ✅; N/A counts as ✅). Centre the columns with `:---:`.
+- The Why fold has one bullet per category that isn't ✅, in the table's order:
+  `**<category> <emoji>:** <gap>`, one sentence each.
+- When every category is ✅, leave out the Why fold: the table says it.
 - A blast-radius risk that is a real bug in this PR is a finding. Post it with the
   usual severity rules and refer to it here; don't write it twice.
 - Before you write "I did not check" or "no evidence that", check it if `git`, `gh` or
   the files you can read would settle it, and report what you found. Only what you
   can't settle here stays open.
 - Every open question gets a "Before you merge" check: a fact marked unproven, or a
-  Why cell that names a fact you didn't or couldn't confirm. Name the concrete check:
+  Why bullet that names a fact you didn't or couldn't confirm. Name the concrete check:
   the file to open, the command to run, the screen to try.
 - "Before you merge" is one line, never a list or task boxes: at most two checks,
   joined by `; `, the one that would catch the worst break first.
 - Leave out "Before you merge" only when nothing is open.
-- In the alert, keep the blank `>` lines around the `<details>` block and the table,
+- In the alert, keep the blank `>` lines around the table and the `<details>` block,
   and the blank `>` line after `<summary>`, or GitHub won't render the Markdown
-  inside. Markdown doesn't render inside `<summary>`, so it holds plain text and
-  emoji only.
+  inside.
 - No coloured dot or emoji next to the rating: the alert's colour already shows it,
   and 🔴 would clash with the 🔴 blocking marker on findings.
