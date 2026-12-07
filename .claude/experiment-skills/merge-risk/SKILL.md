@@ -107,12 +107,11 @@ One line, no table, no fold:
 
 For example: `🟢 **Merge risk: low**. One config line; deleting it reverts the change.`
 
-If something is still open (see the "Before you merge" rules below), add its checks as
-a task list right under the line:
+If something is still open (see the "Before you merge" rules below), add its check to
+the end of the same line:
 
 ```
-🟢 **Merge risk: low**. <the one fact>.
-- [ ] <check>
+🟢 **Merge risk: low**. <the one fact>. **Before you merge:** <check>.
 ```
 
 ### Medium and high
@@ -127,8 +126,7 @@ inside it. Every line of the alert starts with `>`, blank ones too.
 >
 > **Safe because:** <the one fact>; <pointed at the line | walked it | unproven>
 >
-> **Before you merge:**
-> - [ ] <check>
+> **Before you merge:** <check>; <second check, if any>
 >
 > <details>
 > <summary>Alignment <emoji> · Impact <emoji> · Verification <emoji> · Rollback <emoji> · Error detection <emoji></summary>
@@ -152,8 +150,7 @@ For example:
 >
 > **Safe because:** the rail's only consumers pass `artworks` through `ArtworkRail.tsx:41`, which this PR keeps; walked it
 >
-> **Before you merge:**
-> - [ ] Scroll the Home rail on Android with 50+ artworks
+> **Before you merge:** scroll the Home rail on Android with 50+ artworks.
 >
 > <details>
 > <summary>Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
@@ -187,11 +184,13 @@ High is the same with `> [!CAUTION]` and `**Merge risk: high**`.
 - Before you write "I did not check" or "no evidence that", check it if `git`, `gh` or
   the files you can read would settle it, and report what you found. Only what you
   can't settle here stays open.
-- Every open question gets a "Before you merge" check, as a `- [ ]` task-list item the
-  author can tick. That means a "Safe because" fact marked unproven, or a cell that
-  names a fact you didn't or couldn't confirm. Name the concrete check that would
-  settle it: the file to open, the command to run, the screen to try. Put the one
-  that would catch the worst break first, and give at most three.
+- Every open question gets a "Before you merge" check. That means a "Safe because"
+  fact marked unproven, or a cell that names a fact you didn't or couldn't confirm.
+  Name the concrete check that would settle it: the file to open, the command to run,
+  the screen to try.
+- "Before you merge" is one line, never a list or task boxes: at most two checks,
+  joined by `; `, the one that would catch the worst break first. When more are open,
+  keep the two that matter most; the rest stay in the table.
 - Leave out "Before you merge" only when nothing is open: the "Safe because" fact is
   pointed at or walked, and no cell leaves a fact unconfirmed.
 - In the alert, keep the blank `>` lines around the `<details>` block and the table,

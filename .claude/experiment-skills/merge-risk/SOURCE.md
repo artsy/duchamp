@@ -24,4 +24,4 @@ Changes from upstream:
 - The block scales with the rating: one line for low, a GitHub alert for medium
   (`[!WARNING]`) and high (`[!CAUTION]`), with the verdicts in one folded table.
 - Every open question, unproven fact or unchecked claim, gets a "Before you merge"
-  check as a task-list box. Reviews used to leave it out.
+  check, at most two on one line. Reviews used to leave it out.

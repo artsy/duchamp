@@ -28,8 +28,8 @@ Right after `### Summary`. How loud it is follows the rating. Low risk is one li
 🟢 **Merge risk: low**. One config line; deleting it reverts the change.
 ```
 
-Medium is a GitHub `[!WARNING]` alert, and high a `[!CAUTION]` one, with the checks as
-boxes the author ticks and the five verdicts folded into one row:
+Medium is a GitHub `[!WARNING]` alert, and high a `[!CAUTION]` one, with the check to
+run on one line and the five verdicts folded into one row:
 
 ```
 > [!WARNING]
@@ -38,8 +38,7 @@ boxes the author ticks and the five verdicts folded into one row:
 > **Safe because:** the rail's only consumers pass `artworks` through
 > `ArtworkRail.tsx:41`, which this PR keeps; walked it
 >
-> **Before you merge:**
-> - [ ] Scroll the Home rail on Android with 50+ artworks
+> **Before you merge:** scroll the Home rail on Android with 50+ artworks.
 >
 > <details>
 > <summary>Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
@@ -57,7 +56,7 @@ boxes the author ticks and the five verdicts folded into one row:
 
 Most PRs get the quiet line; the alert shows up only when the risk is worth a look.
 Every open question, a fact the reviewer couldn't confirm, gets a "Before you merge"
-box. GitHub titles the alert "Warning" or "Caution" itself, so the rating is its first
+check, at most two on one line. GitHub titles the alert "Warning" or "Caution" itself, so the rating is its first
 line.
 
 - **Five categories.** Alignment with the description, Impact, Verification, Rollback
