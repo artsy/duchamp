@@ -118,6 +118,35 @@ describe("findPreviousReview and the side-by-side comment", () => {
   })
 })
 
+describe("findPreviousReview and Claude's summary with the table folded in", () => {
+  const folded = (claude: string) =>
+    [
+      "## AI reviews: Claude | Gemini",
+      `<table><tr><td>\n\n<!-- claude-review -->\n${claude}\n<!-- /claude-review -->\n\n</td>`,
+      `<td>\n\n${GEMINI_REVIEW_START}\nGemini's notes\n${GEMINI_REVIEW_END}\n\n</td></tr></table>`,
+      geminiReviewMarker(SHA),
+      SIDE_BY_SIDE_MARKER,
+      "",
+      `<!-- ai-review-footer -->\n<details>stats</details>\n\n${reviewMarker(SHA)}`,
+    ].join("\n")
+
+  it("returns Claude's column and footer, never Gemini's column", () => {
+    const previous = findPreviousReview([folded("### Summary\n1. Bug.")])
+
+    expect(previous?.sha).toBe(SHA)
+    expect(stripReviewFooter(previous?.body ?? "")).toBe("### Summary\n1. Bug.")
+    expect(previous?.body).not.toContain("Gemini's notes")
+  })
+
+  it("falls back to an earlier summary when the table has no Claude column", () => {
+    const noClaude = folded("x")
+      .replace("<!-- claude-review -->", "")
+      .replace("<!-- /claude-review -->", "")
+
+    expect(findPreviousReview([PREVIOUS.body, noClaude])).toEqual(PREVIOUS)
+  })
+})
+
 describe("findPreviousGeminiReview", () => {
   const sideBySide = (sha: string, notes: string): string =>
     [

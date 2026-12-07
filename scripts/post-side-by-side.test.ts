@@ -3,6 +3,7 @@ import {
   buildSideBySide,
   earlierSideBySide,
   type Finding,
+  foldIntoSummary,
   formatExtraComments,
   formatInlineComments,
   latestClaudeSummary,
@@ -14,6 +15,10 @@ import {
   stripTitle,
 } from "./post-side-by-side"
 import {
+  CLAUDE_REVIEW_END,
+  CLAUDE_REVIEW_START,
+  findPreviousGeminiReview,
+  findPreviousReview,
   GEMINI_REVIEW_END,
   GEMINI_REVIEW_START,
   geminiReviewMarker,
@@ -25,24 +30,51 @@ const OLD = "b".repeat(40)
 const bot = (login: string) => ({ login, type: "Bot" })
 
 describe("latestClaudeSummary", () => {
-  it("takes the newest summary and drops the footer", () => {
+  const footer = (sha: string) =>
+    `${FOOTER_SENTINEL}\nstats\n\n${reviewMarker(sha)}`
+
+  it("takes the newest summary, drops the footer, and can edit the workflow's own", () => {
     const comments = [
       { id: 1, user: bot("claude[bot]"), body: "## Code Review\nold" },
       {
         id: 2,
         user: bot("github-actions[bot]"),
-        body: `## Code Review\nnew\n\n${FOOTER_SENTINEL}\nstats\n\n${reviewMarker(HEAD)}`,
+        body: `## Code Review\nnew\n\n${footer(HEAD)}`,
       },
       { id: 3, user: bot("github-actions[bot]"), body: "version label" },
     ]
-    expect(latestClaudeSummary(comments, HEAD)).toBe("## Code Review\nnew")
+    expect(latestClaudeSummary(comments, HEAD)).toEqual({
+      text: "## Code Review\nnew",
+      editable: { id: 2, body: comments[1].body },
+    })
   })
 
-  it("reads a summary Claude posted itself", () => {
+  it("reads a summary Claude posted itself, which the workflow can't edit", () => {
     const comments = [
       { id: 1, user: bot("claude[bot]"), body: "## Code Review\nfine" },
     ]
-    expect(latestClaudeSummary(comments, HEAD)).toBe("## Code Review\nfine")
+    expect(latestClaudeSummary(comments, HEAD)).toEqual({
+      text: "## Code Review\nfine",
+      editable: null,
+    })
+  })
+
+  it("reads Claude's column when the table is already folded in", () => {
+    const table = buildSideBySide({
+      claude: "## Code Review\nmine",
+      claudeInline: "---\n\n**Inline comments (1)**\n- `a.ts:1` x",
+      others: [{ name: "Gemini", summary: "Gemini's notes", inline: "" }],
+      headSha: HEAD,
+    })
+    const body = foldIntoSummary(
+      `## Code Review\nmine\n\n${footer(HEAD)}`,
+      table
+    )
+    const comments = [{ id: 7, user: bot("github-actions[bot]"), body }]
+    expect(latestClaudeSummary(comments, HEAD)).toEqual({
+      text: "mine",
+      editable: { id: 7, body },
+    })
   })
 
   it("ignores a summary of an earlier commit", () => {
@@ -58,6 +90,46 @@ describe("latestClaudeSummary", () => {
 
   it("is null with no summary", () => {
     expect(latestClaudeSummary([], HEAD)).toBeNull()
+  })
+})
+
+describe("foldIntoSummary", () => {
+  const summaryBody = `## Code Review\n### Summary\nClaude's notes\n\n${FOOTER_SENTINEL}\n<details>stats</details>\n\n${reviewMarker(HEAD)}`
+  const table = buildSideBySide({
+    claude: "## Code Review\n### Summary\nClaude's notes",
+    claudeInline: "",
+    others: [
+      { name: "Gemini", summary: "### Summary\nGemini's notes", inline: "" },
+    ],
+    headSha: HEAD,
+  })
+  const body = foldIntoSummary(summaryBody, table)
+
+  it("puts the table in place of the summary and keeps Claude's footer", () => {
+    expect(body.startsWith("## AI reviews: Claude | Gemini")).toBe(true)
+    expect(body).not.toContain("## Code Review")
+    expect(body).toContain("<details>stats</details>")
+    expect(body.trimEnd().endsWith(reviewMarker(HEAD))).toBe(true)
+  })
+
+  it("still counts as Claude's summary, with Claude's notes only, for its re-review", () => {
+    const previous = findPreviousReview([body])
+    expect(previous?.sha).toBe(HEAD)
+    expect(previous?.body).toContain("Claude's notes")
+    expect(previous?.body).not.toContain("Gemini's notes")
+    expect(previous?.body).toContain(reviewMarker(HEAD))
+  })
+
+  it("still holds Gemini's notes only, for Gemini's re-review", () => {
+    expect(findPreviousGeminiReview([body])).toEqual({
+      sha: HEAD,
+      body: "### Summary\nGemini's notes",
+    })
+  })
+
+  it("is never taken for a standalone side-by-side comment to delete", () => {
+    const comments = [{ id: 1, user: bot("github-actions[bot]"), body }]
+    expect(earlierSideBySide(comments, 2)).toEqual([])
   })
 })
 
@@ -289,6 +361,20 @@ describe("buildSideBySide", () => {
     expect(body.endsWith(SIDE_BY_SIDE_MARKER)).toBe(true)
   })
 
+  it("marks Claude's summary, without its inline comments", () => {
+    const body = buildSideBySide({
+      claude: "## Code Review\nClaude's notes",
+      claudeInline: "---\n\n**Inline comments (1)**\n- `a.ts:1` x",
+      others: [{ name: "Gemini", summary: "theirs", inline: "" }],
+      headSha: HEAD,
+    })
+    const start = body.indexOf(CLAUDE_REVIEW_START)
+    const end = body.indexOf(CLAUDE_REVIEW_END)
+    expect(body.slice(start, end)).toContain("Claude's notes")
+    expect(body.slice(start, end)).not.toContain("a.ts:1")
+    expect(body.slice(start, end)).not.toContain("theirs")
+  })
+
   it("leaves Gemini's markers out when it didn't return a review", () => {
     const body = buildSideBySide({
       claude: "## Code Review\nok",
@@ -321,7 +407,9 @@ describe("buildSideBySide", () => {
     const geminiAt = body.indexOf("Approve")
     expect(claudeAt).toBeGreaterThan(-1)
     expect(geminiAt).toBeGreaterThan(claudeAt)
-    expect(body).toContain('<td valign="top">\n\n### Verdict')
+    expect(body).toContain(
+      `<td valign="top">\n\n${CLAUDE_REVIEW_START}\n### Verdict`
+    )
     expect(body).toContain("- `a.ts:1` 🔴 x")
     expect(body.indexOf("- `b.ts:2` 🟠 y")).toBeGreaterThan(geminiAt)
     expect(body).not.toContain("## Code Review")

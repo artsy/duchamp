@@ -1,18 +1,25 @@
 import { execFileSync } from "child_process"
 import * as fs from "fs"
-import { isReviewSummary } from "./post-review-summary"
+import { FOOTER_SENTINEL, isReviewSummary } from "./post-review-summary"
 import {
+  CLAUDE_REVIEW_END,
+  CLAUDE_REVIEW_START,
+  claudeColumn,
   GEMINI_REVIEW_END,
   GEMINI_REVIEW_START,
   geminiReviewMarker,
   SIDE_BY_SIDE_MARKER,
+  sideBySideTable,
   stripReviewFooter,
 } from "./review-mode"
 
 /**
- * For Gemini experiment PRs: posts Gemini's inline comments, then one comment with
- * Claude's review and Gemini's side by side. Claude's own summary comment
- * stays, because re-reviews find the previous review through its marker.
+ * For Gemini experiment PRs: posts Gemini's inline comments, then shows Claude's review
+ * and Gemini's side by side. The table goes into Claude's summary comment, above its
+ * footer, so the PR shows one review comment. The footer keeps Claude's stats and
+ * marker, and the table keeps Claude's summary between its own markers, so re-reviews
+ * still read it. When the workflow can't edit that comment (Claude posted it itself, as
+ * claude[bot]) or there is none for this commit, the table posts as a comment of its own.
  */
 
 export { SIDE_BY_SIDE_MARKER }
@@ -64,23 +71,50 @@ export interface ReviewComment {
   in_reply_to_id?: number
 }
 
+export interface ClaudeSummary {
+  /** Claude's summary, without the workflow's footer or the table around it. */
+  text: string
+  /** The comment it's in, when the workflow can edit it: posted by github-actions[bot] with the footer. */
+  editable: { id: number; body: string } | null
+}
+
 /**
- * The newest review summary, without the workflow's footer. Null when its marker names
- * another commit: the run returned no summary and an earlier one is still up. Comments
- * arrive oldest first.
+ * The newest review summary. Null when its marker names another commit: the run
+ * returned no summary and an earlier one is still up. Comments arrive oldest first.
+ * When the table is already in it (this job re-ran), the text is Claude's column.
  */
 export const latestClaudeSummary = (
   comments: IssueComment[],
   headSha: string
-): string | null => {
+): ClaudeSummary | null => {
   const summaries = comments.filter(isReviewSummary)
-  const body = summaries[summaries.length - 1]?.body
+  const latest = summaries[summaries.length - 1]
+  const body = latest?.body
   if (!body) {
     return null
   }
-  const marked = body.match(/<!-- ai-review-sha: ([0-9a-f]{40}) -->/)
-  return marked && marked[1] !== headSha ? null : stripReviewFooter(body)
+  const marked = [
+    ...body.matchAll(/<!-- ai-review-sha: ([0-9a-f]{40}) -->/g),
+  ].pop()
+  if (marked && marked[1] !== headSha) {
+    return null
+  }
+  const table = sideBySideTable(body)
+  const text = table ? claudeColumn(table) : stripReviewFooter(body)
+  if (!text) {
+    return null
+  }
+  const editable =
+    latest.user?.login === "github-actions[bot]" &&
+    body.includes(FOOTER_SENTINEL)
+      ? { id: latest.id, body }
+      : null
+  return { text, editable }
 }
+
+/** Claude's comment with the table in place of its summary, above its footer. */
+export const foldIntoSummary = (summaryBody: string, table: string): string =>
+  `${table}\n\n${summaryBody.slice(summaryBody.lastIndexOf(FOOTER_SENTINEL))}`
 
 const oneLine = (path: string, line: number | string, body: string): string => {
   const first = body.trim().split("\n")[0]
@@ -205,11 +239,12 @@ export const buildSideBySide = (input: {
     {
       name: "Claude",
       text: input.claude
-        ? stripHtmlComments(
-            [stripTitle(input.claude), input.claudeInline]
-              .filter(Boolean)
-              .join("\n\n")
-          )
+        ? [
+            `${CLAUDE_REVIEW_START}\n${stripHtmlComments(stripTitle(input.claude))}\n${CLAUDE_REVIEW_END}`,
+            stripHtmlComments(input.claudeInline),
+          ]
+            .filter(Boolean)
+            .join("\n\n")
         : "Claude's review didn't finish on this push.",
       remembered: false,
     },
@@ -343,7 +378,8 @@ const main = (): void => {
     `repos/${repo}/issues/${prNumber}/comments`
   )
   const claudeRan = process.env.CLAUDE_OUTCOME === "success"
-  const claude = claudeRan ? latestClaudeSummary(issueComments, headSha) : null
+  const summary = claudeRan ? latestClaudeSummary(issueComments, headSha) : null
+  const claude = summary?.text ?? null
   const claudeInline = claude
     ? formatInlineComments(
         ghList<ReviewComment>(`repos/${repo}/pulls/${prNumber}/comments`),
@@ -379,15 +415,34 @@ const main = (): void => {
     return
   }
 
-  const posted = JSON.parse(
+  const table = buildSideBySide({ claude, claudeInline, others, headSha })
+  let keepId: number
+  if (summary?.editable) {
     gh(
-      ["api", `repos/${repo}/issues/${prNumber}/comments`, "-F", "body=@-"],
-      buildSideBySide({ claude, claudeInline, others, headSha })
+      [
+        "api",
+        "-X",
+        "PATCH",
+        `repos/${repo}/issues/comments/${summary.editable.id}`,
+        "-F",
+        "body=@-",
+      ],
+      foldIntoSummary(summary.editable.body, table)
     )
-  ) as IssueComment
-  console.log(`Side-by-side review posted: comment ${posted.id}`)
+    keepId = summary.editable.id
+    console.log(`Side-by-side review folded into comment ${keepId}`)
+  } else {
+    const posted = JSON.parse(
+      gh(
+        ["api", `repos/${repo}/issues/${prNumber}/comments`, "-F", "body=@-"],
+        table
+      )
+    ) as IssueComment
+    keepId = posted.id
+    console.log(`Side-by-side review posted: comment ${keepId}`)
+  }
 
-  for (const comment of earlierSideBySide(issueComments, posted.id)) {
+  for (const comment of earlierSideBySide(issueComments, keepId)) {
     try {
       gh(["api", "-X", "DELETE", `repos/${repo}/issues/comments/${comment.id}`])
     } catch {
