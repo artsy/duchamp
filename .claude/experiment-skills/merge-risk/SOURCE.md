@@ -21,8 +21,9 @@ Changes from upstream:
 - The block goes in the review summary, rates the whole PR even on a re-review, and
   sends real bugs through the normal findings instead of repeating them.
 - Wording tightened; Artsy examples for one-way doors.
-- Every category line in the opened block carries its verdict emoji, and every open
-  question, unproven fact or unchecked claim, gets a "Before you merge" check.
-  Reviews left both out.
+- The opened block is one table, a row per category with its verdict, emoji and gap,
+  and the rating carries a coloured dot.
+- Every open question, unproven fact or unchecked claim, gets a "Before you merge"
+  check. Reviews used to leave it out.
 - The block is collapsed, like the review stats: one row with the rating and each
   verdict, and the details when opened.

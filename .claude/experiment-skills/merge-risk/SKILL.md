@@ -94,56 +94,72 @@ Keep the numbers to yourself. Don't put the score or the sum in the review.
 ## Output
 
 Put this block in the summary comment, right after `### Summary`. It is collapsed: the
-`<summary>` line is the one row readers see, with the rating and each category's
-verdict emoji in the order below; the rest shows when they open it.
+`<summary>` line is the one row readers see, with a dot for the rating, the rating and
+each category's verdict emoji in the order below. The rest shows when they open it:
+the "Safe because" line, one table with every category, and the check to run.
 
 ```
 <details>
-<summary><b>Merge risk: <low | medium | high></b> · Alignment <emoji> · Impact <emoji> · Verification <emoji> · Rollback <emoji> · Error detection <emoji></summary>
+<summary><b><dot> Merge risk: <low | medium | high></b> · Alignment <emoji> · Impact <emoji> · Verification <emoji> · Rollback <emoji> · Error detection <emoji></summary>
 
 **Safe because:** <the one fact>; <pointed at the line | walked it | unproven>
 
-**Alignment:** <verdict> <emoji>
-- <gap that adds risk, with a file:line link where it helps>
-
-**Impact:** <verdict> <emoji>
-- <gap>
-
-**Verification:** <verdict> <emoji>
-- <gap>
-
-**Rollback cost:** <verdict> <emoji>
-- <gap>
-
-**Error detection:** <verdict> <emoji>
-- <gap>
+| Category | Verdict | Why |
+| --- | --- | --- |
+| Alignment | <verdict> <emoji> | <gap, or empty> |
+| Impact | <verdict> <emoji> | <gap, or empty> |
+| Verification | <verdict> <emoji> | <gap, or empty> |
+| Rollback cost | <verdict> <emoji> | <gap, or empty> |
+| Error detection | <verdict> <emoji> | <gap, or empty> |
 
 **Before you merge:** <the cheapest test or check that would catch the real bug>
 
 </details>
 ```
 
-- Every category line ends with its emoji, the same one as in the `<summary>` row:
-  `**Alignment:** good ✅`, `**Impact:** medium 👀`, `**Error detection:** N/A ✅`.
-  Never write the verdict word alone.
-- List gaps only. A category with nothing to add is one line with its verdict and
-  emoji.
-- Keep bullets short. Two or three per category at most.
+For example:
+
+```
+<details>
+<summary><b>🟡 Merge risk: medium</b> · Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
+
+**Safe because:** the rail's only consumers pass `artworks` through `ArtworkRail.tsx:41`, which this PR keeps; walked it
+
+| Category | Verdict | Why |
+| --- | --- | --- |
+| Alignment | good ✅ | |
+| Impact | medium 👀 | `ArtworkRail` also renders on Home and Artist pages (`HomeArtworkRail.tsx:18`) |
+| Verification | poor ⚠️ | No before/after screenshots or recording of the rail on a device |
+| Rollback cost | low ✅ | |
+| Error detection | decent 👀 | A blank rail would not throw; nothing reports an empty render |
+
+**Before you merge:** scroll the Home rail on Android with 50+ artworks.
+
+</details>
+```
+
+- The dot shows the overall rating: 🟢 low, 🟡 medium, 🔴 high.
+- The table always has all five rows, in this order. The Verdict cell is the verdict
+  word and its emoji, the same emoji as in the `<summary>` row: `good ✅`,
+  `medium 👀`, `N/A ✅`. Never write the verdict word alone.
+- The Why cell holds gaps only, and stays empty when there is nothing to add. Keep it
+  to one short sentence; when there are two gaps, join them with `; `. A cell holds
+  no line breaks or bullets, and a `|` inside it must be written `\|`, or the table
+  breaks.
 - Give the proof level on the "Safe because" line. Elsewhere, mention it only when a
-  fact is unproven; don't tag bullets with "pointed at the line" or "walked it".
+  fact is unproven; don't tag cells with "pointed at the line" or "walked it".
 - A blast-radius risk that is a real bug in this PR is a finding. Post it with the
   usual severity rules and refer to it here; don't write it twice.
 - Before you write "I did not check" or "no evidence that", check it if `git`, `gh` or
   the files you can read would settle it, and report what you found. Only what you
   can't settle here stays open.
 - Every open question gets a "Before you merge" line. That means a "Safe because" fact
-  marked unproven, or a bullet anywhere in the block that names a fact you didn't or
-  couldn't confirm. Name the concrete check that would settle it: the file to open,
-  the command to run, the screen to try. When there are several, give the one that
-  would catch the worst break, and at most three in all.
+  marked unproven, or a cell that names a fact you didn't or couldn't confirm. Name
+  the concrete check that would settle it: the file to open, the command to run, the
+  screen to try. When there are several, give the one that would catch the worst
+  break first, and at most three in all, separated by `; `.
 - Leave out "Before you merge" only when nothing is open: the "Safe because" fact is
-  pointed at or walked, and no bullet leaves a fact unconfirmed.
-- Keep the `<details>` and `</details>` lines, the blank line after `<summary>` and the
-  blank line before each category, or GitHub won't render the Markdown inside, or
-  folds the next category into the bullet above it. Use `<b>` in the summary line; Markdown
-  doesn't render there.
+  pointed at or walked, and no cell leaves a fact unconfirmed.
+- Keep the `<details>` and `</details>` lines, the blank line after `<summary>`, and a
+  blank line before and after the table, or GitHub won't render the Markdown inside.
+  Use `<b>` in the summary line; Markdown doesn't render there.

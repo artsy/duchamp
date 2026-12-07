@@ -26,31 +26,28 @@ Right after `### Summary`, collapsed to one row like the review stats:
 
 ```
 <details>
-<summary><b>Merge risk: medium</b> · Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
+<summary><b>🟡 Merge risk: medium</b> · Alignment ✅ · Impact 👀 · Verification ⚠️ · Rollback ✅ · Error detection 👀</summary>
 
 **Safe because:** the rail's only consumers pass `artworks` through
 `ArtworkRail.tsx:41`, which this PR keeps; walked it
 
-**Alignment:** good ✅
-
-**Impact:** medium 👀
-- `ArtworkRail` also renders on Home and Artist pages (`HomeArtworkRail.tsx:18`)
-
-**Verification:** poor ⚠️
-- No before/after screenshots or recording of the rail on a device
-
-**Rollback cost:** low ✅
-
-**Error detection:** decent 👀
-- A blank rail would not throw; nothing reports an empty render
+| Category | Verdict | Why |
+| --- | --- | --- |
+| Alignment | good ✅ | |
+| Impact | medium 👀 | `ArtworkRail` also renders on Home and Artist pages (`HomeArtworkRail.tsx:18`) |
+| Verification | poor ⚠️ | No before/after screenshots or recording of the rail on a device |
+| Rollback cost | low ✅ | |
+| Error detection | decent 👀 | A blank rail would not throw; nothing reports an empty render |
 
 **Before you merge:** scroll the Home rail on Android with 50+ artworks.
 
 </details>
 ```
 
-Readers see the rating and the five verdicts at a glance and open the block for the
-reasons.
+Readers see the rating, with a dot (🟢 low, 🟡 medium, 🔴 high), and the five
+verdicts at a glance, and open the block for one table of reasons and the check to
+run. Every open question, a fact the reviewer couldn't confirm, gets a "Before you
+merge" check.
 
 - **Five categories.** Alignment with the description, Impact, Verification, Rollback
   cost and Error detection, each rated ⚠️ / 👀 / ✅. A weighted score, kept out of the
