@@ -103,19 +103,19 @@ verdict emoji in the order below; the rest shows when they open it.
 
 **Safe because:** <the one fact>; <pointed at the line | walked it | unproven>
 
-**Alignment:** <verdict>
+**Alignment:** <verdict> <emoji>
 - <gap that adds risk, with a file:line link where it helps>
 
-**Impact:** <verdict>
+**Impact:** <verdict> <emoji>
 - <gap>
 
-**Verification:** <verdict>
+**Verification:** <verdict> <emoji>
 - <gap>
 
-**Rollback cost:** <verdict>
+**Rollback cost:** <verdict> <emoji>
 - <gap>
 
-**Error detection:** <verdict>
+**Error detection:** <verdict> <emoji>
 - <gap>
 
 **Before you merge:** <the cheapest test or check that would catch the real bug>
@@ -123,13 +123,26 @@ verdict emoji in the order below; the rest shows when they open it.
 </details>
 ```
 
-- List gaps only. A category with nothing to add is one line with its verdict.
+- Every category line ends with its emoji, the same one as in the `<summary>` row:
+  `**Alignment:** good ✅`, `**Impact:** medium 👀`, `**Error detection:** N/A ✅`.
+  Never write the verdict word alone.
+- List gaps only. A category with nothing to add is one line with its verdict and
+  emoji.
 - Keep bullets short. Two or three per category at most.
 - Give the proof level on the "Safe because" line. Elsewhere, mention it only when a
   fact is unproven; don't tag bullets with "pointed at the line" or "walked it".
 - A blast-radius risk that is a real bug in this PR is a finding. Post it with the
   usual severity rules and refer to it here; don't write it twice.
-- Leave out "Before you merge" when nothing is worth checking.
+- Before you write "I did not check" or "no evidence that", check it if `git`, `gh` or
+  the files you can read would settle it, and report what you found. Only what you
+  can't settle here stays open.
+- Every open question gets a "Before you merge" line. That means a "Safe because" fact
+  marked unproven, or a bullet anywhere in the block that names a fact you didn't or
+  couldn't confirm. Name the concrete check that would settle it: the file to open,
+  the command to run, the screen to try. When there are several, give the one that
+  would catch the worst break, and at most three in all.
+- Leave out "Before you merge" only when nothing is open: the "Safe because" fact is
+  pointed at or walked, and no bullet leaves a fact unconfirmed.
 - Keep the `<details>` and `</details>` lines, the blank line after `<summary>` and the
   blank line before each category, or GitHub won't render the Markdown inside, or
   folds the next category into the bullet above it. Use `<b>` in the summary line; Markdown
