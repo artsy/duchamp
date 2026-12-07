@@ -131,6 +131,8 @@ jobs:
       github.event.action == 'created' &&
       github.event.comment.in_reply_to_id &&
       github.event.comment.user.type != 'Bot' &&
+      (contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) ||
+       github.event.comment.user.login == github.event.pull_request.user.login) &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -149,21 +151,48 @@ jobs:
           ref: main
           path: .tooling
 
+      # Most replies are on threads people started, or on PRs outside the experiment.
+      # Settle that before installing anything. The script checks again.
+      - name: Check the thread and enrolment
+        id: gate
+        run: |
+          root=$(gh api "repos/$REPO/pulls/comments/$ROOT_ID" --jq .user.login)
+          if [ "$root" != "claude[bot]" ]; then
+            echo "Not a thread the review started"; exit 0
+          fi
+          list=.tooling/conversations-experiment/participants.yml
+          if [ "$LABELLED" != "true" ] &&
+             ! grep -qE '^everyone:[[:space:]]*true' "$list" &&
+             ! grep -qiE "^[[:space:]]*-[[:space:]]*${PR_AUTHOR}[[:space:]]*$" "$list"; then
+            echo "Not in the conversations experiment"; exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ROOT_ID: ${{ github.event.comment.in_reply_to_id }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'ai-review-conversations') }}
+
       - name: Setup Node.js
+        if: steps.gate.outputs.run == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Enable Corepack
+        if: steps.gate.outputs.run == 'true'
         run: corepack enable
 
       - name: Install tooling dependencies
+        if: steps.gate.outputs.run == 'true'
         run: yarn install --frozen-lockfile
         working-directory: .tooling
         env:
           YARN_IGNORE_PATH: 1
 
       - name: Check experiments
+        if: steps.gate.outputs.run == 'true'
         id: experiment
         run: npx ts-node .tooling/scripts/build-review-prompt.ts --check-experiment
         env:
@@ -174,6 +203,7 @@ jobs:
           HAS_ANTHROPIC_KEY: ${{ secrets.anthropic-api-key != '' }}
 
       - name: Answer the reply
+        if: steps.gate.outputs.run == 'true'
         run: npx ts-node .tooling/scripts/review-conversation.ts
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
