@@ -41,7 +41,8 @@ LiteLLM key, enrolment does nothing.
   [claude-code-action's docs](https://github.com/anthropics/claude-code-action/blob/main/docs/configuration.md)
   advise.
 - The merge-time judges (the [outcome](../outcome-experiment/README.md) and
-  [missed findings](../missed-findings-experiment/README.md) jobs) use the same gateway,
+  [missed findings](../missed-findings-experiment/README.md) jobs) and the
+  [conversations](../conversations-experiment/README.md) job use the same gateway,
   key and headers.
 - **Edge check.** Once the gateway checks a header at Cloudflare, set `edge_header` in
   `participants.yml` to its name, and repos pass the value as `litellm-edge-token`.

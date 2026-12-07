@@ -357,6 +357,10 @@ with who each one is on for, past experiments and the PR that introduced each:
   rating in the summary. See `merge-risk-experiment/README.md`.
 - Replies experiment (`ai-review-replies`): re-reviews read the replies to the
   reviewer's earlier inline comments. See `replies-experiment/README.md`.
+- Conversations experiment (`ai-review-conversations`), in repos that list
+  `pull_request_review_comment` in the trigger: Claude answers replies on its inline
+  threads, in the thread, at most 3 times per thread. See
+  `conversations-experiment/README.md`.
 - LiteLLM experiment (`ai-review-litellm`): reviews call Claude through Artsy's LiteLLM
   gateway, traced to Phoenix. Needs the repo to pass `litellm-api-key`. See
   `litellm-experiment/README.md`.
@@ -392,9 +396,12 @@ on:
     paths-ignore:
       - "**.md"
       - "docs/**"
+  # Optional: for the conversations experiment; it never starts a review
+  pull_request_review_comment:
+    types: [created]
 ```
 
-`labeled`/`unlabeled` are required for the `in-progress` label exclusion to take effect as soon as the label is added or removed, rather than waiting for the next push. `closed` lets the outcome experiment measure a PR when it merges.
+`labeled`/`unlabeled` are required for the `in-progress` label exclusion to take effect as soon as the label is added or removed, rather than waiting for the next push. `closed` lets the outcome experiment measure a PR when it merges. `pull_request_review_comment` lets the conversations experiment answer replies to the review's inline comments.
 
 ---
 
