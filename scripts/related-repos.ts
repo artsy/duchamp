@@ -4,7 +4,7 @@ import * as path from "path"
 /**
  * Related repos give related-repos experiment reviews read-only context from other
  * Artsy repos, such as metaphysics when reviewing eigen. Repos list them in
- * `.claude-review.yml` under `related_repos`. See related-repos-experiment/README.md.
+ * `.agent-review.yml` under `related_repos`. See related-repos-experiment/README.md.
  */
 
 export const MAX_RELATED_REPOS = 5

@@ -38,7 +38,7 @@ import {
 /**
  * Build the review prompt from review/prompt.md plus repo-specific configuration.
  *
- * Repos can create a .claude-review.yml file with:
+ * Repos can create a .agent-review.yml file (formerly .claude-review.yml) with:
  * - prompt: Complete custom prompt (replaces review/prompt.md)
  * - focus_areas: Array of specific things to watch for (added to the prompt)
  * - ignore_paths: Glob patterns for files to skip
@@ -697,19 +697,34 @@ export const formatMergeRiskSection = (range: string | undefined): string => {
   ].join("\n")
 }
 
-export const loadRepoConfig = (): RepoConfig | null => {
-  const configPath = path.join(process.cwd(), ".claude-review.yml")
+/** The repo's review config, at its root. */
+export const CONFIG_FILE = ".agent-review.yml"
+/** The config's old name, still read when CONFIG_FILE is missing. Deprecated. */
+export const LEGACY_CONFIG_FILE = ".claude-review.yml"
 
-  if (!fs.existsSync(configPath)) {
+const warnLegacyConfig = (): void => {
+  console.log(
+    `::warning::${LEGACY_CONFIG_FILE} is deprecated. Rename it to ${CONFIG_FILE}; the review still reads the old name for now.`
+  )
+}
+
+export const loadRepoConfig = (): RepoConfig | null => {
+  const name = [CONFIG_FILE, LEGACY_CONFIG_FILE].find(file =>
+    fs.existsSync(path.join(process.cwd(), file))
+  )
+  if (!name) {
     return null
+  }
+  if (name === LEGACY_CONFIG_FILE) {
+    warnLegacyConfig()
   }
 
   try {
-    const content = fs.readFileSync(configPath, "utf8")
+    const content = fs.readFileSync(path.join(process.cwd(), name), "utf8")
     return yaml.load(content) as RepoConfig
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    console.error(`Warning: Failed to parse .claude-review.yml: ${message}`)
+    console.error(`Warning: Failed to parse ${name}: ${message}`)
     return null
   }
 }
@@ -768,16 +783,27 @@ export const loadDefaultBranchRepoConfig = (
     return null
   }
 
-  try {
-    const content = execFileSync(
-      "git",
-      ["show", `origin/${defaultBranch}:.claude-review.yml`],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
-    )
-    return yaml.load(content) as RepoConfig
-  } catch {
-    return null
+  for (const name of [CONFIG_FILE, LEGACY_CONFIG_FILE]) {
+    let content: string
+    try {
+      content = execFileSync(
+        "git",
+        ["show", `origin/${defaultBranch}:${name}`],
+        {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        }
+      )
+    } catch {
+      continue
+    }
+    try {
+      return yaml.load(content) as RepoConfig
+    } catch {
+      return null
+    }
   }
+  return null
 }
 
 /** Clone the repo's related repos when this review uses them (see inRelatedReposExperiment). */

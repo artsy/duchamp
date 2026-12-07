@@ -1,7 +1,7 @@
 # GitHub logins enrolled in the related-repos experiment.
 #
 # Reviews of PRs by anyone on this list can read the other Artsy repos listed in
-# their repo's `.claude-review.yml` `related_repos`, such as metaphysics when
+# their repo's `.agent-review.yml` `related_repos`, such as metaphysics when
 # reviewing eigen. This is separate from the lean reviews experiment: a PR can be in
 # either, both or neither.
 #

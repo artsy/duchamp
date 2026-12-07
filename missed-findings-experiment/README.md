@@ -66,7 +66,7 @@ yarn ts-node scripts/collect-missed-findings.ts --repos gravity,volt --since 202
 ```
 
 A person reads the list. A point that repeats becomes a `focus_areas` entry in that
-repo's `.claude-review.yml`, by PR. Nothing writes rules automatically.
+repo's `.agent-review.yml`, by PR. Nothing writes rules automatically.
 
 ## How it works
 

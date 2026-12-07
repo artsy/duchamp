@@ -15,13 +15,14 @@ review works, see [`review/README.md`](../review/README.md).
    `.github/workflows/run-agent-review.yml` in the repo. Keep it as is.
 2. Check the repo has the keys it needs (see [The keys](#the-keys) below). Artsy sets
    them for the whole org, so most repos need nothing.
-3. Optional: add a `.claude-review.yml` at the repo root with the repo's own focus
+3. Optional: add a `.agent-review.yml` at the repo root with the repo's own focus
    areas, ignored paths and context. The review works without it, and is better with
-   it. See [Repo Configuration](./actions.md#run-agent-reviewyml).
+   it. See [Repo Configuration](./actions.md#run-agent-reviewyml). A repo that still
+   has the old name, `.claude-review.yml`, keeps working with a warning; rename it.
 4. Open a PR with those files and merge it. The review does not run on that PR: the
    Claude action skips a PR whose workflow file differs from the default branch's,
    and the `review` check passes without posting anything. The next PR opened after
-   the merge gets the first review. After that, a change to `.claude-review.yml` takes
+   the merge gets the first review. After that, a change to `.agent-review.yml` takes
    effect from the PR that makes it, except `related_repos`, which is read from the
    default branch and so applies once merged.
 
@@ -34,7 +35,7 @@ as "Organization secrets".
 | Name | Kind | Needed |
 | --- | --- | --- |
 | `AI_REVIEW_LITELLM_API_KEY` | secret | Always. Every review goes through Artsy's LiteLLM gateway with it; without it the review doesn't run |
-| `REVIEW_APP_PRIVATE_KEY` | secret | Only when `.claude-review.yml` lists a private repo in `related_repos` |
+| `REVIEW_APP_PRIVATE_KEY` | secret | Only when `.agent-review.yml` lists a private repo in `related_repos` |
 | `REVIEW_APP_ID` | variable | With `REVIEW_APP_PRIVATE_KEY`. It is an org variable, so there is nothing to add |
 | `AI_REVIEW_LITELLM_EDGE_TOKEN` | secret | Only for the LiteLLM experiment, once the gateway has an edge check |
 
@@ -47,7 +48,7 @@ environment, so it never sees secrets stored in one.
 ## Or let Claude Code do it
 
 Paste this into Claude Code from the root of the repo. It does the steps above,
-drafts the `.claude-review.yml` from the repo's own conventions, and opens a PR
+drafts the `.agent-review.yml` from the repo's own conventions, and opens a PR
 without merging it.
 
 ```text
@@ -68,7 +69,7 @@ https://github.com/artsy/duchamp/blob/main/docs/actions.md#run-agent-reviewyml
    GitHub Environment. Put the same list in the PR description. Never ask me for
    a key's value and never print one.
 
-3. Write a .claude-review.yml at the repo root. Read AGENTS.md, CLAUDE.md, the
+3. Write a .agent-review.yml at the repo root. Read AGENTS.md, CLAUDE.md, the
    README and enough of the code to know the stack and its conventions first.
    - context: 3 to 6 lines on what the repo is, its stack, and which checks CI
      already runs, so the review doesn't repeat them.
@@ -92,7 +93,7 @@ https://github.com/artsy/duchamp/blob/main/docs/actions.md#run-agent-reviewyml
 Change nothing else in the repo.
 ```
 
-Read the `.claude-review.yml` it drafts before merging. Focus areas shape every
+Read the `.agent-review.yml` it drafts before merging. Focus areas shape every
 review in the repo from then on, and a vague one produces noisy comments.
 
 ## Once it is on
@@ -114,7 +115,7 @@ review in the repo from then on, and a vague one produces noisy comments.
 ## Tuning it
 
 When the review keeps raising something the team doesn't want, or keeps missing
-something it should catch, edit `focus_areas` in the repo's `.claude-review.yml`. Say
+something it should catch, edit `focus_areas` in the repo's `.agent-review.yml`. Say
 what to flag and what not to flag: the reference has
 [examples](./actions.md#run-agent-reviewyml), and `artsy/gravity` and `artsy/volt`
 have long-lived ones.
