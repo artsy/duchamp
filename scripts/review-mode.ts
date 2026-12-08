@@ -33,6 +33,13 @@ export const GEMINI_REVIEW_START = "<!-- gemini-review -->"
 /** Ends the side-by-side comment; see scripts/post-side-by-side.ts. */
 export const SIDE_BY_SIDE_MARKER = "<!-- ai-review-side-by-side -->"
 export const GEMINI_REVIEW_END = "<!-- /gemini-review -->"
+/**
+ * Wrap Claude's summary in the side-by-side table, when the table replaces the text of
+ * Claude's own summary comment, so its next re-review reads its own notes and not
+ * Gemini's.
+ */
+export const CLAUDE_REVIEW_START = "<!-- claude-review -->"
+export const CLAUDE_REVIEW_END = "<!-- /claude-review -->"
 
 /**
  * The workflow posts the summary, and so the marker, as github-actions[bot].
@@ -100,16 +107,47 @@ export const stripReviewFooter = (body: string): string => {
 }
 
 /**
+ * The comment's text above the footer, when it is the side-by-side table: either the
+ * side-by-side comment of its own, or Claude's summary comment with the table in place
+ * of the summary. Null for any other comment.
+ */
+export const sideBySideTable = (body: string): string | null => {
+  const table = stripReviewFooter(body)
+  return table.endsWith(SIDE_BY_SIDE_MARKER) ? table : null
+}
+
+/**
+ * Claude's summary in a side-by-side table, between its markers. Null when the table
+ * has no Claude column. Reviewers' HTML comments are stripped from the table, so a
+ * column can't fake the markers.
+ */
+export const claudeColumn = (table: string): string | null => {
+  const start = table.indexOf(CLAUDE_REVIEW_START)
+  const end = table.indexOf(CLAUDE_REVIEW_END, start)
+  return start === -1 || end === -1
+    ? null
+    : table.slice(start + CLAUDE_REVIEW_START.length, end).trim()
+}
+
+/**
  * The latest comment that carries a marker. Comments arrive oldest first. The
- * side-by-side comment is skipped: Gemini's text in it could quote a marker.
+ * side-by-side comment of its own is skipped: Gemini's text in it could quote a marker.
+ * Claude's summary comment that holds the table counts, with its body cut to Claude's
+ * column and the footer, so the re-review never reads Gemini's.
  */
 export const findPreviousReview = (bodies: string[]): PreviousReview | null => {
   for (const body of [...bodies].reverse()) {
     if (body.trimEnd().endsWith(SIDE_BY_SIDE_MARKER)) continue
     const match = [...body.matchAll(MARKER_PATTERN)].pop()
-    if (match) {
+    if (!match) continue
+    const table = sideBySideTable(body)
+    if (!table) {
       return { sha: match[1], body }
     }
+    const claude = claudeColumn(table)
+    if (claude === null) continue
+    const footer = body.slice(body.lastIndexOf(FOOTER_SENTINEL))
+    return { sha: match[1], body: `${claude}\n\n${footer}` }
   }
   return null
 }
@@ -117,22 +155,23 @@ export const findPreviousReview = (bodies: string[]): PreviousReview | null => {
 const GEMINI_MARKER_PATTERN = /<!-- ai-review-gemini-sha: ([0-9a-f]{40}) -->/g
 
 /**
- * Gemini's latest review, from the side-by-side comment: its commit and its own column,
+ * Gemini's latest review, from the side-by-side table: its commit and its own column,
  * so a re-review reads Gemini's notes and never Claude's.
  */
 export const findPreviousGeminiReview = (
   bodies: string[]
 ): PreviousReview | null => {
   for (const body of [...bodies].reverse()) {
-    if (!body.trimEnd().endsWith(SIDE_BY_SIDE_MARKER)) continue
-    const match = [...body.matchAll(GEMINI_MARKER_PATTERN)].pop()
+    const table = sideBySideTable(body)
+    if (!table) continue
+    const match = [...table.matchAll(GEMINI_MARKER_PATTERN)].pop()
     if (!match) continue
-    const start = body.indexOf(GEMINI_REVIEW_START)
-    const end = body.indexOf(GEMINI_REVIEW_END, start)
+    const start = table.indexOf(GEMINI_REVIEW_START)
+    const end = table.indexOf(GEMINI_REVIEW_END, start)
     if (start === -1 || end === -1) return null
     return {
       sha: match[1],
-      body: body.slice(start + GEMINI_REVIEW_START.length, end).trim(),
+      body: table.slice(start + GEMINI_REVIEW_START.length, end).trim(),
     }
   }
   return null

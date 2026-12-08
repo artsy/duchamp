@@ -13,11 +13,17 @@ own GitHub PR reviews.
 
 ## What the PR shows
 
-Claude's review is unchanged. Gemini's inline comments sit on the diff too, posted by
-github-actions[bot] and starting with **Gemini:**. Then one comment, "AI reviews: Claude
-| Gemini", with a column per reviewer: its summary, then one line per inline comment with
-its `file:line`, then any it aimed at a line outside the diff. If a review failed, its column says so. A new push replaces the
-comment and resolves the earlier **Gemini:** threads.
+Claude's inline comments are unchanged. Gemini's sit on the diff too, posted by
+github-actions[bot] and starting with **Gemini:**. Claude's summary comment becomes
+"AI reviews: Claude | Gemini", with a column per reviewer: its summary, then one line per
+inline comment with its `file:line`, then any it aimed at a line outside the diff. Claude's
+review stats stay at the bottom. If a review failed, its column says so. A new push
+replaces the comment and resolves the earlier **Gemini:** threads.
+
+The table goes into Claude's summary only when the workflow posted that summary, as
+github-actions[bot] (the [lean reviews experiment](../lean-reviews-experiment/README.md)).
+When Claude posted it itself, as claude[bot], the workflow can't edit it, so the table is
+a comment of its own, as it is when Claude's review didn't finish on the push.
 
 ## Joining
 
@@ -56,21 +62,32 @@ Three jobs in `.github/workflows/agent-review.yml`:
   `--dangerously-skip-permissions`. It stops after 14 minutes. Every step continues on
   error, so its failures don't turn the check red, and a failed run still gets a column
   that says so. The `in-progress` label cancels it, as it does Claude's review.
-- **`side-by-side`** waits for both, posts Gemini's inline comments and the comparison
-  comment. It skips posting when a newer push cancelled this run's reviews.
+- **`side-by-side`** waits for both, posts Gemini's inline comments and puts the
+  comparison into Claude's summary comment (`foldIntoSummary`). It skips posting when a
+  newer push cancelled this run's reviews.
 
 `build-review-prompt.ts` adds a "Running in Antigravity" note to Gemini's copy of the
 prompt (`formatAntigravityNote`). It covers only what Antigravity can't do the same way:
 it can't post, so it returns JSON; it reads the PR from a file; it reads CLAUDE.md,
 AGENTS.md and skills itself; it has no subagents, so it does the security read itself.
 
-**Re-reviews.** The side-by-side comment is Gemini's memory: when Gemini returned a
-review, the comment carries `<!-- ai-review-gemini-sha: <commit> -->` and wraps Gemini's
+**Re-reviews.** The side-by-side table is Gemini's memory: when Gemini returned a
+review, the table carries `<!-- ai-review-gemini-sha: <commit> -->` and wraps Gemini's
 column in `<!-- gemini-review -->` markers. On the next push, `findPreviousGeminiReview`
 reads them, and Gemini re-reviews the changes since its commit with its own column as its
 earlier notes, on the same rules as Claude's re-reviews. It never reads Claude's summary,
 or the replies to Claude's inline comments. If Gemini didn't return a review last time,
 or only lockfiles changed and the comment lost its column, the next review is full.
+
+Claude's column sits between `<!-- claude-review -->` markers, and the comment keeps
+Claude's footer and `ai-review-sha` marker below the table. `findPreviousReview` hands
+Claude's re-review only that column, so Claude never reads Gemini's notes either.
+
+Claude's next summary deletes the comment that holds the table, as it deletes any earlier
+summary. Gemini reads its memory when it builds its prompt, a minute or so into its job,
+long before Claude's review finishes. If Gemini's job starts late enough to miss it, or
+doesn't run on a push where Claude's does, no table replaces the deleted one, and Gemini's
+next review is full.
 
 **Model.** Gemini follows the same tier as Claude ([model routing](../review/README.md#model-routing)):
 light changes get `gemini-3.8-flash-medium`, everything else `gemini-4-neon-high`

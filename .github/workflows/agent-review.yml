@@ -744,9 +744,9 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           VOLLEY_URL: https://volley.artsy.net/report
 
-  # Posts Gemini's inline comments, then one comment with Claude's and Gemini's reviews
-  # side by side, once both are done. Claude's own summary and inline comments stay. See
-  # scripts/post-side-by-side.ts.
+  # Posts Gemini's inline comments, then shows Claude's and Gemini's reviews side by side
+  # in Claude's summary comment, once both are done. A summary claude[bot] posted can't be
+  # edited, so the table posts on its own then. See scripts/post-side-by-side.ts.
   side-by-side:
     needs: [check, review, gemini]
     # A newer push cancels this run's review; posting then would replace a newer comment.
