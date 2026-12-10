@@ -94,19 +94,29 @@ gh api repos/artsy/<repo>/branches/main/protection                 # see current
 # If it ALREADY has required status checks, append yours:
 gh api -X POST repos/artsy/<repo>/branches/main/protection/required_status_checks/contexts \
   -f 'contexts[]=<your-required-check>'
-
-# If it has protection but NO required status checks yet, POST 404s — use PATCH instead:
-gh api -X PATCH repos/artsy/<repo>/branches/main/protection/required_status_checks \
-  -F strict=false -f 'contexts[]=<your-required-check>'
 ```
+
+If the repo has protection but **no required status checks yet**, that `POST` 404s (and so
+does `PATCH .../required_status_checks` — the sub-resource doesn't exist to update). The
+safe options are the **repo UI** (Settings → Branches → edit rule → Require status checks),
+or a read-modify-write: `GET .../protection`, add your check, and `PUT` the whole object
+back preserving every other field. Don't blind-`PUT` a partial config.
 
 For auto-merge to complete unattended the branch must also **not require human
 approval**. ⚠️ `required_approving_review_count: 0` applies to **every PR on `main`**, not
 just Dependabot's — so only set it where that's acceptable. If the repo needs ≥1 approval
 on human PRs, keep that and instead set `approve: true` on the reusable workflow — it
-submits a **bot approval on patch/minor Dependabot PRs only** (and dismisses it if the PR
-later turns major). This needs the repo setting **"Allow GitHub Actions to create and
-approve pull requests"** enabled:
+submits a **bot approval only on Dependabot-driven patch/minor PRs** (gated on the
+triggering actor), and dismisses that approval if the PR later turns major **or if anyone
+other than Dependabot pushes to it** — so a developer's fix-up commit can't ride the bot's
+approval to `main`.
+
+Two requirements for `approve: true`:
+
+1. Enable the repo setting **"Allow GitHub Actions to create and approve pull requests"**.
+2. In branch protection, enable **"Dismiss stale pull request approvals when new commits are
+   pushed"** (`dismiss_stale_reviews: true`) as defense-in-depth, so any push drops the
+   approval even independent of this workflow.
 
 ```yaml
 jobs:

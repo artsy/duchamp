@@ -32,10 +32,18 @@ jobs:
       - name: Fetch Dependabot metadata
         id: meta
         uses: dependabot/fetch-metadata@v2
+        continue-on-error: true
 
-      - name: Enable auto-merge for patch/minor
-        if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type)
+      # Arm only when Dependabot itself triggered the run (not a human push to the PR)
+      # and the bump is patch/minor. github.actor is the triggering actor, so a developer
+      # pushing a fix-up commit falls through to the disarm step below instead.
+      - name: Enable auto-merge for Dependabot-driven patch/minor
+        if: >-
+          ${{ github.actor == 'dependabot[bot]'
+              && steps.meta.outcome == 'success'
+              && contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type) }}
         run: |
+          set -euo pipefail
           case "$MERGE_METHOD" in
             squash|merge|rebase) ;;
             *) echo "::error::merge-method must be squash|merge|rebase, got '$MERGE_METHOD'"; exit 1 ;;
@@ -50,21 +58,26 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # If a grouped PR is refreshed into a major (or any non-patch/minor) bump, undo a
-      # previously-armed auto-merge and dismiss a prior bot approval so it can't sail
-      # through on the earlier arming. Real failures surface (no `|| true`); we only skip
-      # the disarm when nothing was armed.
-      - name: Disable auto-merge and dismiss approval for major
-        if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type) }}
+      # Anything else — a major bump, OR a push to the PR by someone other than Dependabot
+      # (which could carry unreviewed human code) — undoes any prior arming and dismisses a
+      # prior bot approval, so human code can't ride the earlier auto-merge/approval. Real
+      # failures surface (set -e / pipefail, no `|| true`); we only skip disarm when nothing
+      # was armed.
+      - name: Disable auto-merge and dismiss bot approval otherwise
+        if: >-
+          ${{ !(github.actor == 'dependabot[bot]'
+                && steps.meta.outcome == 'success'
+                && contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type)) }}
         run: |
+          set -euo pipefail
           if [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = "true" ]; then
             gh pr merge --disable-auto "$PR_URL"
           fi
-          gh api "repos/$GH_REPO/pulls/$PR_NUMBER/reviews" \
+          gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/reviews" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED") | .id' |
             while read -r id; do
               gh api -X PUT "repos/$GH_REPO/pulls/$PR_NUMBER/reviews/$id/dismissals" \
-                -f message="Auto-merge dismissed: update is no longer patch/minor." \
+                -f message="Auto-merge dismissed: not a Dependabot patch/minor update." \
                 -f event=DISMISS >/dev/null
             done
         env:
