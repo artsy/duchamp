@@ -30,7 +30,22 @@ jobs:
 
       - name: Enable auto-merge for patch/minor
         if: contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type)
-        run: gh pr merge --auto --${{ inputs.merge-method }} "$PR_URL"
+        run: |
+          case "$MERGE_METHOD" in
+            squash|merge|rebase) ;;
+            *) echo "::error::merge-method must be squash|merge|rebase, got '$MERGE_METHOD'"; exit 1 ;;
+          esac
+          gh pr merge --auto "--$MERGE_METHOD" "$PR_URL"
+        env:
+          MERGE_METHOD: ${{ inputs.merge-method }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # If a grouped PR is refreshed into a major (or any non-patch/minor) bump, undo a
+      # previously-armed auto-merge so it can't sail through on the earlier arming.
+      - name: Disable auto-merge for major
+        if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type) }}
+        run: gh pr merge --disable-auto "$PR_URL" || true
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

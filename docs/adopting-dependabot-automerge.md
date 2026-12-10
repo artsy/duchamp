@@ -72,19 +72,41 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 ```
 
 ### 3. Branch protection + repo settings
 
-Auto-merge needs the repo setting **Allow auto-merge** on, and branch protection with a
-required check. Via `gh`:
+Auto-merge needs the repo setting **Allow auto-merge** on, plus branch protection with a
+required check (the gate that holds the merge until CI passes):
 
 ```sh
 gh api -X PATCH repos/artsy/<repo> -f allow_auto_merge=true
+```
 
+**If the repo already has branch protection** (most do), do **not** `PUT` a new config —
+that replaces the whole thing and silently drops existing required checks, code-owner
+reviews, and other settings. Inspect what's there, then just *add* your check:
+
+```sh
+gh api repos/artsy/<repo>/branches/main/protection                 # see current config
+gh api -X POST repos/artsy/<repo>/branches/main/protection/required_status_checks/contexts \
+  -f 'contexts[]=<your-required-check>'
+```
+
+For auto-merge to complete unattended the branch must also **not require human
+approval**. ⚠️ `required_approving_review_count: 0` applies to **every PR on `main`**, not
+just Dependabot's — so only set it where that's acceptable. If the repo needs ≥1 approval
+on human PRs, keep that and instead add a `gh pr review --approve` step to the caller
+(with "Allow GitHub Actions to approve pull requests" enabled) so only Dependabot PRs get
+a bot approval.
+
+**Only if the repo has no protection yet**, create it from scratch with a full `PUT`:
+
+```sh
 gh api -X PUT repos/artsy/<repo>/branches/main/protection --input - <<'JSON'
 {
-  "required_status_checks": { "strict": true, "contexts": ["<your-required-check>"] },
+  "required_status_checks": { "strict": false, "contexts": ["<your-required-check>"] },
   "enforce_admins": false,
   "required_pull_request_reviews": { "required_approving_review_count": 0 },
   "restrictions": null
@@ -92,9 +114,10 @@ gh api -X PUT repos/artsy/<repo>/branches/main/protection --input - <<'JSON'
 JSON
 ```
 
-> **Note:** `required_approving_review_count: 0` requires a PR but no human approval, so
-> Dependabot can auto-merge unattended. Requiring ≥1 approval disables unattended
-> auto-merge — that's the core trade-off.
+> **`strict: true` stalls queued PRs.** With `strict: true` a PR must be up to date with
+> `main` before merging, so once one Dependabot PR merges the rest fall behind and stall
+> — auto-merge won't rebase them, and Dependabot only rebases on conflict. Prefer
+> `strict: false`, or nudge stalled PRs with `@dependabot rebase`.
 
 ## Testing it
 
