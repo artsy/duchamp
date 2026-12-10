@@ -15,6 +15,11 @@ on:
         default: squash
         required: false
         type: string
+      approve:
+        description: "Also submit a bot approving review on patch/minor PRs, for repos that keep ≥1 required approval on human PRs. Dismissed again if the PR later turns major. Needs 'Allow GitHub Actions to create and approve pull requests' enabled."
+        default: false
+        required: false
+        type: boolean
 
 jobs:
   automerge:
@@ -36,16 +41,34 @@ jobs:
             *) echo "::error::merge-method must be squash|merge|rebase, got '$MERGE_METHOD'"; exit 1 ;;
           esac
           gh pr merge --auto "--$MERGE_METHOD" "$PR_URL"
+          if [ "$APPROVE" = "true" ]; then
+            gh pr review --approve "$PR_URL"
+          fi
         env:
           MERGE_METHOD: ${{ inputs.merge-method }}
+          APPROVE: ${{ inputs.approve }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # If a grouped PR is refreshed into a major (or any non-patch/minor) bump, undo a
-      # previously-armed auto-merge so it can't sail through on the earlier arming.
-      - name: Disable auto-merge for major
+      # previously-armed auto-merge and dismiss a prior bot approval so it can't sail
+      # through on the earlier arming. Real failures surface (no `|| true`); we only skip
+      # the disarm when nothing was armed.
+      - name: Disable auto-merge and dismiss approval for major
         if: ${{ !contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type) }}
-        run: gh pr merge --disable-auto "$PR_URL" || true
+        run: |
+          if [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = "true" ]; then
+            gh pr merge --disable-auto "$PR_URL"
+          fi
+          gh api "repos/$GH_REPO/pulls/$PR_NUMBER/reviews" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED") | .id' |
+            while read -r id; do
+              gh api -X PUT "repos/$GH_REPO/pulls/$PR_NUMBER/reviews/$id/dismissals" \
+                -f message="Auto-merge dismissed: update is no longer patch/minor." \
+                -f event=DISMISS >/dev/null
+            done
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

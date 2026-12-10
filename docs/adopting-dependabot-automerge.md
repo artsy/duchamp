@@ -90,16 +90,34 @@ reviews, and other settings. Inspect what's there, then just *add* your check:
 
 ```sh
 gh api repos/artsy/<repo>/branches/main/protection                 # see current config
+
+# If it ALREADY has required status checks, append yours:
 gh api -X POST repos/artsy/<repo>/branches/main/protection/required_status_checks/contexts \
   -f 'contexts[]=<your-required-check>'
+
+# If it has protection but NO required status checks yet, POST 404s — use PATCH instead:
+gh api -X PATCH repos/artsy/<repo>/branches/main/protection/required_status_checks \
+  -F strict=false -f 'contexts[]=<your-required-check>'
 ```
 
 For auto-merge to complete unattended the branch must also **not require human
 approval**. ⚠️ `required_approving_review_count: 0` applies to **every PR on `main`**, not
 just Dependabot's — so only set it where that's acceptable. If the repo needs ≥1 approval
-on human PRs, keep that and instead add a `gh pr review --approve` step to the caller
-(with "Allow GitHub Actions to approve pull requests" enabled) so only Dependabot PRs get
-a bot approval.
+on human PRs, keep that and instead set `approve: true` on the reusable workflow — it
+submits a **bot approval on patch/minor Dependabot PRs only** (and dismisses it if the PR
+later turns major). This needs the repo setting **"Allow GitHub Actions to create and
+approve pull requests"** enabled:
+
+```yaml
+jobs:
+  automerge:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: artsy/duchamp/.github/workflows/dependabot-automerge.yml@main
+    with:
+      approve: true
+```
 
 **Only if the repo has no protection yet**, create it from scratch with a full `PUT`:
 
