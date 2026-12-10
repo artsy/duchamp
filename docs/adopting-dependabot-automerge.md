@@ -22,6 +22,35 @@ flowchart TD
     D -->|fail| F["Stays open ❌"]
 ```
 
+## Adoption checklist
+
+Work through this in order when enabling the flow on a repo. Steps marked **ASK** need a
+decision from the implementing engineer — **don't guess them**. Each step links to its
+detail below.
+
+1. **Confirm the repo is a fit.** Does `main` require ≥1 approval
+   (`required_approving_review_count ≥ 1`)? If yes, **stop** — not a fit today
+   ([why](#3-branch-protection--repo-settings)).
+2. **Confirm (or add) a package min-age cooldown** — a hard prerequisite
+   ([Prerequisite 2](#2-a-package-min-age-cooldown--required)). If the repo has none, add
+   one (package-manager gate + Dependabot `cooldown`) or stop.
+3. **Identify the required status check by its exact name.** Read it off a recent/open PR
+   (`gh pr checks <n>`) — **never guess** the context string
+   ([Prerequisite 1](#1-a-required-status-check)).
+4. **ASK — reviewer routing.** Which team/owner should review the PRs that *don't*
+   auto-merge (majors, CI failures)? Add them to **CODEOWNERS** for the dependency
+   manifests. `dependabot.yml`'s `reviewers:` is retired and ignored
+   ([Reviewers & assignees](#4-reviewers--assignees)).
+5. **ASK — assignees.** Confirm/adjust `assignees:` (individual users only; teams are
+   ignored).
+6. **Add the caller workflow** ([Setup 1](#1-caller-workflow)).
+7. **Add or adjust the grouped `dependabot.yml`** ([Setup 2](#2-grouped-dependabotyml)) —
+   and remove any retired `reviewers:` line while you're there.
+8. **Enable auto-merge + branch protection** ([Setup 3](#3-branch-protection--repo-settings))
+   — ⚠️ **inspect existing protection first; never blind-`PUT`** a new config over it.
+9. **Verify.** Open or rebase a patch/minor Dependabot PR: confirm the caller runs, the
+   required check gates it, and it auto-merges. Confirm a major **stays open**.
+
 ## Prerequisites
 
 ### 1. A required status check
@@ -69,7 +98,7 @@ The PM gate is the security boundary; the Dependabot `cooldown` is the ergonomic
 pair it with keeping majors manual (the default here) and, ideally, disabled install
 scripts.
 
-## Setup (three small pieces, all per-repo)
+## Setup (per-repo)
 
 ### 1. Caller workflow
 
@@ -168,6 +197,30 @@ JSON
 > `main` before merging, so once one Dependabot PR merges the rest fall behind and stall
 > — auto-merge won't rebase them, and Dependabot only rebases on conflict. Prefer
 > `strict: false`, or nudge stalled PRs with `@dependabot rebase`.
+
+### 4. Reviewers & assignees
+
+Adoption is a good moment to clean these up, because GitHub **retired the `reviewers:`
+field in `dependabot.yml` in Aug 2025** — it's now **silently ignored**. Anything still
+listed there is dead config.
+
+- **Reviewers → CODEOWNERS.** Review requests for Dependabot PRs now come from a
+  `CODEOWNERS` file. With auto-merge, this matters for the PRs that *don't* merge
+  themselves — **majors and CI failures** — so route the dependency manifests to whichever
+  team the implementing engineer names (**ASK** — don't assume). Scope it to the files
+  Dependabot touches rather than the whole repo:
+
+  ```
+  # .github/CODEOWNERS
+  /package.json   @artsy/<team>
+  /yarn.lock      @artsy/<team>
+  /.github/       @artsy/<team>
+  ```
+
+- **Assignees** still work in `dependabot.yml`, but **only individual users** — a team in
+  `assignees:` is ignored. Keep or set an individual owner for triage of the PRs that stay
+  open.
+- **Remove** any leftover `reviewers:` block from `dependabot.yml` so it's not misleading.
 
 ## Testing it
 
