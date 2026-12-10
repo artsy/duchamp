@@ -144,31 +144,12 @@ back preserving every other field. Don't blind-`PUT` a partial config.
 
 For auto-merge to complete unattended the branch must also **not require human
 approval**. ⚠️ `required_approving_review_count: 0` applies to **every PR on `main`**, not
-just Dependabot's — so only set it where that's acceptable. If the repo needs ≥1 approval
-on human PRs, keep that and instead set `approve: true` on the reusable workflow — it
-submits a **bot approval only on Dependabot-driven patch/minor PRs** (gated on the
-triggering actor), and dismisses that approval if the PR later turns major **or if anyone
-other than Dependabot pushes to it** — so a developer's fix-up commit can't ride the bot's
-approval to `main`.
+just Dependabot's — so only set it where that's acceptable. This flow fits repos that
+already don't require approvals (most of ours).
 
-Two requirements for `approve: true`:
-
-1. Enable the repo setting **"Allow GitHub Actions to create and approve pull requests"**.
-2. In branch protection, enable **"Dismiss stale pull request approvals when new commits are
-   pushed"** (`dismiss_stale_reviews: true`) as defense-in-depth, so any push drops the
-   approval even independent of this workflow. ⚠️ This applies to **every PR on `main`**,
-   human PRs included — a new commit drops prior approvals and they must re-approve.
-
-```yaml
-jobs:
-  automerge:
-    permissions:
-      contents: write
-      pull-requests: write
-    uses: artsy/duchamp/.github/workflows/dependabot-automerge.yml@main
-    with:
-      approve: true
-```
+A repo that requires ≥1 approval is **not a fit today**. Having a bot approve Dependabot
+PRs without weakening review on human PRs is genuinely subtle (re-run replays, fix-up
+pushes), so it's deferred rather than shipped half-safe.
 
 **Only if the repo has no protection yet**, create it from scratch with a full `PUT`:
 

@@ -15,11 +15,6 @@ on:
         default: squash
         required: false
         type: string
-      approve:
-        description: "Also submit a bot approving review on patch/minor PRs, for repos that keep ≥1 required approval on human PRs. Dismissed again if the PR later turns major or if anyone other than Dependabot pushes to it. Needs 'Allow GitHub Actions to create and approve pull requests' enabled."
-        default: false
-        required: false
-        type: boolean
 
 jobs:
   automerge:
@@ -34,13 +29,11 @@ jobs:
         uses: dependabot/fetch-metadata@v2
         continue-on-error: true
 
-      # Arm only when Dependabot itself triggered the run (not a human push to the PR)
-      # and the bump is patch/minor. github.actor is the triggering actor, so a developer
-      # pushing a fix-up commit falls through to the disarm step below instead.
       - name: Enable auto-merge for Dependabot-driven patch/minor
-        # Both actor checks matter: github.actor is preserved across a manual re-run, but
-        # github.triggering_actor is the user who clicked re-run — so a human re-running an
-        # old Dependabot run after pushing their own commit falls through to the disarm step.
+        # Arm only for a Dependabot-driven patch/minor bump. Both actor checks matter:
+        # github.actor is preserved across a manual re-run, but github.triggering_actor is
+        # whoever clicked re-run — so a human re-running an old run (or pushing a fix-up
+        # commit) falls through to the disarm step instead of auto-merging unreviewed code.
         if: >-
           ${{ github.actor == 'dependabot[bot]'
               && github.triggering_actor == 'dependabot[bot]'
@@ -55,25 +48,17 @@ jobs:
           # Pin to the commit this run was triggered for; a later (human) commit won't match,
           # so auto-merge won't fire on unreviewed code even if this run is somehow replayed.
           gh pr merge --auto "--$MERGE_METHOD" --match-head-commit "$HEAD_SHA" "$PR_URL"
-          if [ "$APPROVE" = "true" ]; then
-            current="$(gh pr view "$PR_URL" --json headRefOid --jq '.headRefOid')"
-            if [ "$current" = "$HEAD_SHA" ]; then
-              gh pr review --approve "$PR_URL"
-            fi
-          fi
         env:
           MERGE_METHOD: ${{ inputs.merge-method }}
-          APPROVE: ${{ inputs.approve }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Anything else — a major bump, OR a push to the PR by someone other than Dependabot
-      # (which could carry unreviewed human code) — undoes any prior arming and dismisses a
-      # prior bot approval, so human code can't ride the earlier auto-merge/approval. Real
-      # failures surface (set -e / pipefail, no `|| true`); we only skip disarm when nothing
-      # was armed.
-      - name: Disable auto-merge and dismiss bot approval otherwise
+      # Anything else — a major bump, a non-Dependabot push/re-run, or a metadata failure —
+      # undoes any previously-armed auto-merge so it can't sail through on the earlier arming
+      # (e.g. a grouped PR refreshed into a major). Real failures surface (set -e / pipefail);
+      # we only skip disarm when nothing was armed.
+      - name: Disable auto-merge otherwise
         if: >-
           ${{ !(github.actor == 'dependabot[bot]'
                 && github.triggering_actor == 'dependabot[bot]'
@@ -87,15 +72,6 @@ jobs:
           if [ "$armed" = "true" ]; then
             gh pr merge --disable-auto "$PR_URL"
           fi
-          gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/reviews" \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED") | .id' |
-            while read -r id; do
-              gh api -X PUT "repos/$GH_REPO/pulls/$PR_NUMBER/reviews/$id/dismissals" \
-                -f message="Auto-merge dismissed: not a Dependabot patch/minor update." \
-                -f event=DISMISS >/dev/null
-            done
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
