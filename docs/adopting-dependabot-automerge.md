@@ -24,10 +24,50 @@ flowchart TD
 
 ## Prerequisites
 
+### 1. A required status check
+
 The reusable workflow only *enables* auto-merge; the **gate** is the repo's own branch
 protection. So a repo needs **at least one required status check** (its existing CI,
 Danger, conventional-commits — whatever it already runs) before this is safe. Without a
 required check, auto-merge would merge blind.
+
+### 2. A package min-age ("cooldown") — required
+
+Auto-merge removes the human-review step, which **increases supply-chain exposure**. Note
+that the patch/minor filter does **not** mitigate this: hijacked packages almost always
+ship as a patch or minor (`1.2.3 → 1.2.4` with a malicious `postinstall`), and CI passing
+doesn't catch a backdoor. The mitigation is a **minimum-age gate** — most compromised
+versions are detected and yanked within hours-to-days, so refusing to install anything
+published in the last ~7–14 days means you almost never touch a version during its
+live-malicious window.
+
+So a repo must enforce a package min-age before enabling auto-merge, configured in **both**
+places:
+
+1. **Package-manager gate** (the real enforcement — applies to every install incl. CI and
+   transitive deps), in whichever manager the repo uses, **with our own packages
+   whitelisted** so first-party updates aren't delayed:
+   - **Yarn 4** (`.yarnrc.yml`):
+     ```yaml
+     npmMinimalAgeGate: 14400          # minutes (= 10 days)
+     npmPreapprovedPackages:
+       - "@artsy/*"                    # trust our own scope; no cooldown
+     ```
+   - **npm / pnpm** (`.npmrc` / config): set the equivalent minimum-release-age with an
+     exclude for `@artsy/*` (recent npm and pnpm both support a min-age setting — check the
+     current key name for your version).
+2. **Mirror it in Dependabot** so premature PRs aren't opened (and don't sit red until the
+   version ages out), with the same first-party exclusion:
+   ```yaml
+   cooldown:
+     default-days: 10                  # match the gate
+     exclude: ["@artsy/*"]
+   ```
+
+The PM gate is the security boundary; the Dependabot `cooldown` is the ergonomics mirror
+(and the primary control for ecosystems without a native gate). Not a silver bullet —
+pair it with keeping majors manual (the default here) and, ideally, disabled install
+scripts.
 
 ## Setup (three small pieces, all per-repo)
 
