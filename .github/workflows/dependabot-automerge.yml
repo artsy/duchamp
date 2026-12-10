@@ -29,9 +29,9 @@ jobs:
         uses: dependabot/fetch-metadata@v2
         continue-on-error: true
 
-      # Decide eligibility. For a single-dependency PR fetch-metadata sets `update-type`;
-      # for a GROUPED PR that output is empty, so derive it from the per-dependency list and
-      # require EVERY dependency to be patch/minor (a group containing a major stays manual).
+      # Decide eligibility from the per-dependency list (`update-type` is empty for grouped
+      # PRs, and trusting a single aggregate value would let a mixed group through). EVERY
+      # dependency must be an explicit patch/minor; a major or unknown type is ineligible.
       #
       # Both actor checks matter: github.actor is preserved across a manual re-run, but
       # github.triggering_actor is whoever clicked re-run — so a human re-running an old run
@@ -43,29 +43,26 @@ jobs:
               && github.triggering_actor == 'dependabot[bot]'
               && steps.meta.outcome == 'success' }}
         env:
-          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
           UPDATED_DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
         run: |
           set -euo pipefail
           allowed='version-update:semver-patch version-update:semver-minor'
+          # Always derive from the per-dependency list — never trust a single aggregate
+          # update-type for a grouped PR. Require ≥1 entry and EVERY entry to be an explicit
+          # patch/minor; any missing/unknown update type is ineligible (fails safe). Note
+          # security and indirect-only updates typically carry NO update-type, so they land
+          # here as ineligible and are left for manual review.
+          mapfile -t types < <(printf '%s' "${UPDATED_DEPS:-[]}" | jq -r '.[].updateType // "unknown"')
+          echo "Per-dependency update types: ${types[*]:-<none>}"
           eligible=false
-          if [ -n "$UPDATE_TYPE" ]; then
-            # Single-dependency PR.
-            case " $allowed " in *" $UPDATE_TYPE "*) eligible=true ;; esac
-          else
-            # Grouped PR: every dependency's updateType must be patch/minor, and there must
-            # be at least one. An unknown/null updateType counts as ineligible (fails safe).
-            mapfile -t types < <(printf '%s' "${UPDATED_DEPS:-[]}" | jq -r '.[].updateType')
-            echo "Grouped PR; per-dependency update types: ${types[*]:-<none>}"
-            if [ "${#types[@]}" -gt 0 ]; then
-              eligible=true
-              for t in "${types[@]}"; do
-                case " $allowed " in *" $t "*) ;; *) eligible=false ;; esac
-              done
-            fi
+          if [ "${#types[@]}" -gt 0 ]; then
+            eligible=true
+            for t in "${types[@]}"; do
+              case " $allowed " in *" $t "*) ;; *) eligible=false ;; esac
+            done
           fi
           echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
-          echo "Auto-merge eligible: $eligible (update-type='${UPDATE_TYPE:-<group>}')"
+          echo "Auto-merge eligible: $eligible"
 
       - name: Enable auto-merge
         if: steps.decide.outputs.eligible == 'true'
