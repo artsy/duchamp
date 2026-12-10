@@ -29,16 +29,46 @@ jobs:
         uses: dependabot/fetch-metadata@v2
         continue-on-error: true
 
-      - name: Enable auto-merge for Dependabot-driven patch/minor
-        # Arm only for a Dependabot-driven patch/minor bump. Both actor checks matter:
-        # github.actor is preserved across a manual re-run, but github.triggering_actor is
-        # whoever clicked re-run — so a human re-running an old run (or pushing a fix-up
-        # commit) falls through to the disarm step instead of auto-merging unreviewed code.
+      # Decide eligibility. For a single-dependency PR fetch-metadata sets `update-type`;
+      # for a GROUPED PR that output is empty, so derive it from the per-dependency list and
+      # require EVERY dependency to be patch/minor (a group containing a major stays manual).
+      #
+      # Both actor checks matter: github.actor is preserved across a manual re-run, but
+      # github.triggering_actor is whoever clicked re-run — so a human re-running an old run
+      # (or pushing a fix-up commit) leaves `eligible` empty and falls to the disarm step.
+      - name: Decide auto-merge eligibility
+        id: decide
         if: >-
           ${{ github.actor == 'dependabot[bot]'
               && github.triggering_actor == 'dependabot[bot]'
-              && steps.meta.outcome == 'success'
-              && contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type) }}
+              && steps.meta.outcome == 'success' }}
+        env:
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          UPDATED_DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
+        run: |
+          set -euo pipefail
+          allowed='version-update:semver-patch version-update:semver-minor'
+          eligible=false
+          if [ -n "$UPDATE_TYPE" ]; then
+            # Single-dependency PR.
+            case " $allowed " in *" $UPDATE_TYPE "*) eligible=true ;; esac
+          else
+            # Grouped PR: every dependency's updateType must be patch/minor, and there must
+            # be at least one. An unknown/null updateType counts as ineligible (fails safe).
+            mapfile -t types < <(printf '%s' "${UPDATED_DEPS:-[]}" | jq -r '.[].updateType')
+            echo "Grouped PR; per-dependency update types: ${types[*]:-<none>}"
+            if [ "${#types[@]}" -gt 0 ]; then
+              eligible=true
+              for t in "${types[@]}"; do
+                case " $allowed " in *" $t "*) ;; *) eligible=false ;; esac
+              done
+            fi
+          fi
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+          echo "Auto-merge eligible: $eligible (update-type='${UPDATE_TYPE:-<group>}')"
+
+      - name: Enable auto-merge
+        if: steps.decide.outputs.eligible == 'true'
         run: |
           set -euo pipefail
           case "$MERGE_METHOD" in
@@ -54,16 +84,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Anything else — a major bump, a non-Dependabot push/re-run, or a metadata failure —
-      # undoes any previously-armed auto-merge so it can't sail through on the earlier arming
-      # (e.g. a grouped PR refreshed into a major). Real failures surface (set -e / pipefail);
-      # we only skip disarm when nothing was armed.
+      # Not eligible — a major (or mixed) bump, a non-Dependabot push/re-run, or a metadata
+      # failure — undoes any previously-armed auto-merge so it can't sail through on an earlier
+      # arming (e.g. a grouped PR refreshed into a major). Real failures surface (set -e /
+      # pipefail); we only skip disarm when nothing was armed.
       - name: Disable auto-merge otherwise
-        if: >-
-          ${{ !(github.actor == 'dependabot[bot]'
-                && github.triggering_actor == 'dependabot[bot]'
-                && steps.meta.outcome == 'success'
-                && contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type)) }}
+        if: steps.decide.outputs.eligible != 'true'
         run: |
           set -euo pipefail
           # Assign first: `set -e` ignores a failed command substitution inside `[ ... ]`,
