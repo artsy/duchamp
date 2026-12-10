@@ -16,7 +16,7 @@ on:
         required: false
         type: string
       approve:
-        description: "Also submit a bot approving review on patch/minor PRs, for repos that keep ≥1 required approval on human PRs. Dismissed again if the PR later turns major. Needs 'Allow GitHub Actions to create and approve pull requests' enabled."
+        description: "Also submit a bot approving review on patch/minor PRs, for repos that keep ≥1 required approval on human PRs. Dismissed again if the PR later turns major or if anyone other than Dependabot pushes to it. Needs 'Allow GitHub Actions to create and approve pull requests' enabled."
         default: false
         required: false
         type: boolean
@@ -38,8 +38,12 @@ jobs:
       # and the bump is patch/minor. github.actor is the triggering actor, so a developer
       # pushing a fix-up commit falls through to the disarm step below instead.
       - name: Enable auto-merge for Dependabot-driven patch/minor
+        # Both actor checks matter: github.actor is preserved across a manual re-run, but
+        # github.triggering_actor is the user who clicked re-run — so a human re-running an
+        # old Dependabot run after pushing their own commit falls through to the disarm step.
         if: >-
           ${{ github.actor == 'dependabot[bot]'
+              && github.triggering_actor == 'dependabot[bot]'
               && steps.meta.outcome == 'success'
               && contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type) }}
         run: |
@@ -48,14 +52,20 @@ jobs:
             squash|merge|rebase) ;;
             *) echo "::error::merge-method must be squash|merge|rebase, got '$MERGE_METHOD'"; exit 1 ;;
           esac
-          gh pr merge --auto "--$MERGE_METHOD" "$PR_URL"
+          # Pin to the commit this run was triggered for; a later (human) commit won't match,
+          # so auto-merge won't fire on unreviewed code even if this run is somehow replayed.
+          gh pr merge --auto "--$MERGE_METHOD" --match-head-commit "$HEAD_SHA" "$PR_URL"
           if [ "$APPROVE" = "true" ]; then
-            gh pr review --approve "$PR_URL"
+            current="$(gh pr view "$PR_URL" --json headRefOid --jq '.headRefOid')"
+            if [ "$current" = "$HEAD_SHA" ]; then
+              gh pr review --approve "$PR_URL"
+            fi
           fi
         env:
           MERGE_METHOD: ${{ inputs.merge-method }}
           APPROVE: ${{ inputs.approve }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Anything else — a major bump, OR a push to the PR by someone other than Dependabot
@@ -66,11 +76,15 @@ jobs:
       - name: Disable auto-merge and dismiss bot approval otherwise
         if: >-
           ${{ !(github.actor == 'dependabot[bot]'
+                && github.triggering_actor == 'dependabot[bot]'
                 && steps.meta.outcome == 'success'
                 && contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type)) }}
         run: |
           set -euo pipefail
-          if [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = "true" ]; then
+          # Assign first: `set -e` ignores a failed command substitution inside `[ ... ]`,
+          # which would otherwise leave auto-merge armed on a failed lookup.
+          armed="$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+          if [ "$armed" = "true" ]; then
             gh pr merge --disable-auto "$PR_URL"
           fi
           gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/reviews" \

@@ -156,7 +156,8 @@ Two requirements for `approve: true`:
 1. Enable the repo setting **"Allow GitHub Actions to create and approve pull requests"**.
 2. In branch protection, enable **"Dismiss stale pull request approvals when new commits are
    pushed"** (`dismiss_stale_reviews: true`) as defense-in-depth, so any push drops the
-   approval even independent of this workflow.
+   approval even independent of this workflow. ⚠️ This applies to **every PR on `main`**,
+   human PRs included — a new commit drops prior approvals and they must re-approve.
 
 ```yaml
 jobs:
