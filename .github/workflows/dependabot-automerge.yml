@@ -1,0 +1,77 @@
+name: Dependabot Auto-merge
+
+# Reusable workflow: enables GitHub auto-merge on Dependabot PRs for patch/minor
+# bumps. Auto-merge completes only once the caller repo's branch-protection checks
+# pass, so a bump that breaks CI will NOT merge. Majors are skipped (manual review).
+#
+# See docs/adopting-dependabot-automerge.md for per-repo setup (the caller workflow,
+# a grouped dependabot.yml, and branch protection).
+
+on:
+  workflow_call:
+    inputs:
+      merge-method:
+        description: "How to merge: squash | merge | rebase."
+        default: squash
+        required: false
+        type: string
+
+jobs:
+  automerge:
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@v2
+        continue-on-error: true
+
+      - name: Enable auto-merge for Dependabot-driven patch/minor
+        # Arm only for a Dependabot-driven patch/minor bump. Both actor checks matter:
+        # github.actor is preserved across a manual re-run, but github.triggering_actor is
+        # whoever clicked re-run — so a human re-running an old run (or pushing a fix-up
+        # commit) falls through to the disarm step instead of auto-merging unreviewed code.
+        if: >-
+          ${{ github.actor == 'dependabot[bot]'
+              && github.triggering_actor == 'dependabot[bot]'
+              && steps.meta.outcome == 'success'
+              && contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type) }}
+        run: |
+          set -euo pipefail
+          case "$MERGE_METHOD" in
+            squash|merge|rebase) ;;
+            *) echo "::error::merge-method must be squash|merge|rebase, got '$MERGE_METHOD'"; exit 1 ;;
+          esac
+          # Pin to the commit this run was triggered for; a later (human) commit won't match,
+          # so auto-merge won't fire on unreviewed code even if this run is somehow replayed.
+          gh pr merge --auto "--$MERGE_METHOD" --match-head-commit "$HEAD_SHA" "$PR_URL"
+        env:
+          MERGE_METHOD: ${{ inputs.merge-method }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Anything else — a major bump, a non-Dependabot push/re-run, or a metadata failure —
+      # undoes any previously-armed auto-merge so it can't sail through on the earlier arming
+      # (e.g. a grouped PR refreshed into a major). Real failures surface (set -e / pipefail);
+      # we only skip disarm when nothing was armed.
+      - name: Disable auto-merge otherwise
+        if: >-
+          ${{ !(github.actor == 'dependabot[bot]'
+                && github.triggering_actor == 'dependabot[bot]'
+                && steps.meta.outcome == 'success'
+                && contains(fromJSON('["version-update:semver-patch","version-update:semver-minor"]'), steps.meta.outputs.update-type)) }}
+        run: |
+          set -euo pipefail
+          # Assign first: `set -e` ignores a failed command substitution inside `[ ... ]`,
+          # which would otherwise leave auto-merge armed on a failed lookup.
+          armed="$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+          if [ "$armed" = "true" ]; then
+            gh pr merge --disable-auto "$PR_URL"
+          fi
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

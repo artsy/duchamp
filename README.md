@@ -44,6 +44,7 @@ For detailed documentation, see the [docs/](./docs/) directory:
 - [Enabling the AI PR review](./docs/enabling-ai-review.md) - Turn on the AI review in a repo, by hand or with a prompt
 - [Examples](./docs/examples.md) - Real-world usage examples
 - [Adopting AGENTS.md tooling](./docs/adopting-agents-md.md) - Add AGENTS.md lint + wrapper auto-sync to a repo
+- [Adopting Dependabot auto-merge](./docs/adopting-dependabot-automerge.md) - Auto-merge low-risk (patch/minor) Dependabot PRs once checks pass
 
 ## 🛠 Development
 

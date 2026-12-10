@@ -17,6 +17,7 @@ This document provides detailed reference information for all GitHub Actions ava
 | `incident-next-on-call.yml`          | Remind engineers of an upcoming on-call shift | For scheduled Slack next-on-call reminders |
 | `incident-facilitate-review.yml`     | Pick a random facilitator for the Incident Review | For scheduled Slack Incident Review facilitator selection |
 | `daily-datadog-triage.yml`           | Open one pre-triaged issue from Datadog errors | For private repos triaging production errors |
+| `dependabot-automerge.yml`           | Auto-merge low-risk (patch/minor) Dependabot PRs | For repos with a required check + branch protection |
 
 ## Action Reference
 
@@ -664,6 +665,33 @@ jobs:
 - `dd-api-key` (required): Datadog API key
 - `dd-app-key` (required): Datadog app key, scoped `apm_read` + `error_tracking_read` — the run aborts in preflight without the latter
 - `triage-issues-token` (required): `issues:write` on the calling repo only — no `contents:write`, no PR scope
+
+---
+
+### dependabot-automerge.yml
+
+**Purpose**: Enable GitHub auto-merge on Dependabot PRs for low-risk (patch/minor) bumps.
+
+**Use Case**: Repos that want unattended dependency updates. Auto-merge completes only
+once the repo's required branch-protection checks pass; majors are skipped for manual
+review. Requires a required status check + branch protection — see the full setup guide:
+[Adopting Dependabot auto-merge](./adopting-dependabot-automerge.md).
+
+```yaml
+# .github/workflows/run-dependabot-automerge.yml
+name: Dependabot Auto-merge
+on: pull_request
+jobs:
+  automerge:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: artsy/duchamp/.github/workflows/dependabot-automerge.yml@main
+```
+
+**Inputs:**
+
+- `merge-method` (optional): `squash` | `merge` | `rebase`. Default: `squash`.
 
 ---
 
