@@ -5,6 +5,8 @@ import {
   assemblePrompt,
   assessChanges,
   buildPrompt,
+  CORE_PROMPT_FILE,
+  corePromptFileFor,
   formatAntigravityNote,
   formatContextSection,
   formatDelivery,
@@ -616,6 +618,40 @@ describe("formatPreamble", () => {
     expect(preamble).toContain("`git diff origin/main...HEAD`")
     expect(preamble).toContain("AGENTS.md or CLAUDE.md")
     expect(preamble.endsWith("\n\n")).toBe(true)
+  })
+
+  it("points to the injected core prompt only when given its path", () => {
+    expect(formatPreamble("artsy/eigen", "42", "main")).not.toContain(
+      "core review rules"
+    )
+
+    const preamble = formatPreamble(
+      "artsy/eigen",
+      "42",
+      "main",
+      ".agent-review/prompt.md"
+    )
+
+    expect(preamble).toContain("`.agent-review/prompt.md`")
+    expect(preamble).toContain("even when the repo config sets its own")
+    expect(preamble.endsWith("\n\n")).toBe(true)
+  })
+})
+
+describe("corePromptFileFor", () => {
+  it("returns the path when the repo's prompt replaces the core prompt", () => {
+    expect(corePromptFileFor({ prompt: "Custom" }, false)).toBe(
+      CORE_PROMPT_FILE
+    )
+  })
+
+  it("returns nothing when the core prompt is already inlined", () => {
+    expect(corePromptFileFor(null, false)).toBe("")
+    expect(corePromptFileFor({ focus_areas: ["auth"] }, false)).toBe("")
+  })
+
+  it("returns nothing for Gemini, which has no copy", () => {
+    expect(corePromptFileFor({ prompt: "Custom" }, true)).toBe("")
   })
 })
 

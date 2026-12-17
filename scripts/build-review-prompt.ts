@@ -1002,11 +1002,25 @@ export const LEAN_SUMMARY_SECTION = [
   "",
 ].join("\n")
 
+/** Where the review job writes the core prompt in the PR checkout. */
+export const CORE_PROMPT_FILE = ".agent-review/prompt.md"
+
+/**
+ * The preamble points to the core prompt file only when the repo's own `prompt` replaces
+ * the core prompt. Otherwise buildPrompt() already inlines it, and a pointer would send
+ * the agent to re-read it. The Gemini job writes no copy.
+ */
+export const corePromptFileFor = (
+  config: RepoConfig | null,
+  gemini: boolean
+): string => (!gemini && config?.prompt ? CORE_PROMPT_FILE : "")
+
 /** The opening lines of every review prompt, Claude's and Gemini's. */
 export const formatPreamble = (
   repo = "",
   prNumber = "",
-  baseRef = ""
+  baseRef = "",
+  corePromptFile = ""
 ): string =>
   [
     `REPO: ${repo}`,
@@ -1018,6 +1032,12 @@ export const formatPreamble = (
     "",
     "If an AGENTS.md or CLAUDE.md file exists in the repo root, read it first for project-specific guidelines.",
     "",
+    ...(corePromptFile
+      ? [
+          `The core review rules are also on disk at \`${corePromptFile}\`, written by the workflow. They apply in every repo, even when the repo config sets its own \`prompt\`. Read that file and follow it.`,
+          "",
+        ]
+      : []),
     "",
   ].join("\n")
 
@@ -1230,7 +1250,8 @@ const main = (): void => {
     formatPreamble(
       process.env.GITHUB_REPOSITORY,
       process.env.PR_NUMBER,
-      process.env.BASE_REF
+      process.env.BASE_REF,
+      corePromptFileFor(loadRepoConfig(), process.env.GEMINI_PROMPT === "true")
     ) +
     buildPrompt() +
     formatRelatedReposSection(related, process.env.REPO_PRIVATE === "true") +
