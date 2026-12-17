@@ -5,6 +5,8 @@ import {
   assemblePrompt,
   assessChanges,
   buildPrompt,
+  CORE_PROMPT_FILE,
+  corePromptFileFor,
   formatAntigravityNote,
   formatContextSection,
   formatDelivery,
@@ -633,6 +635,23 @@ describe("formatPreamble", () => {
     expect(preamble).toContain("`.agent-review/prompt.md`")
     expect(preamble).toContain("even when the repo config sets its own")
     expect(preamble.endsWith("\n\n")).toBe(true)
+  })
+})
+
+describe("corePromptFileFor", () => {
+  it("returns the path when the repo's prompt replaces the core prompt", () => {
+    expect(corePromptFileFor({ prompt: "Custom" }, false)).toBe(
+      CORE_PROMPT_FILE
+    )
+  })
+
+  it("returns nothing when the core prompt is already inlined", () => {
+    expect(corePromptFileFor(null, false)).toBe("")
+    expect(corePromptFileFor({ focus_areas: ["auth"] }, false)).toBe("")
+  })
+
+  it("returns nothing for Gemini, which has no copy", () => {
+    expect(corePromptFileFor({ prompt: "Custom" }, true)).toBe("")
   })
 })
 

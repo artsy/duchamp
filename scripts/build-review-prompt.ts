@@ -1005,6 +1005,16 @@ export const LEAN_SUMMARY_SECTION = [
 /** Where the review job writes the core prompt in the PR checkout. */
 export const CORE_PROMPT_FILE = ".agent-review/prompt.md"
 
+/**
+ * The preamble points to the core prompt file only when the repo's own `prompt` replaces
+ * the core prompt. Otherwise buildPrompt() already inlines it, and a pointer would send
+ * the agent to re-read it. The Gemini job writes no copy.
+ */
+export const corePromptFileFor = (
+  config: RepoConfig | null,
+  gemini: boolean
+): string => (!gemini && config?.prompt ? CORE_PROMPT_FILE : "")
+
 /** The opening lines of every review prompt, Claude's and Gemini's. */
 export const formatPreamble = (
   repo = "",
@@ -1241,8 +1251,7 @@ const main = (): void => {
       process.env.GITHUB_REPOSITORY,
       process.env.PR_NUMBER,
       process.env.BASE_REF,
-      // Only the Claude job writes the file; the Gemini job has no copy.
-      process.env.GEMINI_PROMPT === "true" ? "" : CORE_PROMPT_FILE
+      corePromptFileFor(loadRepoConfig(), process.env.GEMINI_PROMPT === "true")
     ) +
     buildPrompt() +
     formatRelatedReposSection(related, process.env.REPO_PRIVATE === "true") +
