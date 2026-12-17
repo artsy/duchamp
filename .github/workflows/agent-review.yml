@@ -475,6 +475,16 @@ jobs:
           TRIGGER_LABEL: ${{ github.event.action == 'labeled' && github.event.label.name || '' }}
           GH_TOKEN: ${{ github.token }}
 
+      # Writes the core review prompt into the PR checkout, so each repo's agent reads the
+      # same file from disk. The directory goes first: a PR can ship its own copy, or a
+      # symlink, at this path, and cp would write through a symlink.
+      - name: Inject core review prompt
+        run: |
+          rm -rf .agent-review
+          mkdir .agent-review
+          cp .tooling/review/prompt.md .agent-review/prompt.md
+          echo ".agent-review/" >> .git/info/exclude
+
       - name: Install review skills and agents
         env:
           STACK_SKILLS: ${{ steps.prompt.outputs.stack_skills }}
