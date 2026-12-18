@@ -47,6 +47,22 @@ reviewer with no verification requirement produces confident wrong comments, whi
 worse than a shallow review. Concerns that cannot be confirmed from the available code
 go under Suggestions or as a `q:`, never as Blocking.
 
+## Delivery guard
+
+Two settings go on every review run, from `formatDelivery` in
+`scripts/build-review-prompt.ts`. Both come from Anthropic's
+[Rethinking Claude Code best practices](https://claude.dev/blog/rethinking-claude-code-best-practices/).
+
+- **Stop hook.** `review/hooks/on-stop.sh` runs when Claude tries to finish. If it
+  never delivered the summary (no `StructuredOutput` call in lean reviews, no
+  `gh pr comment` in the others), it exits 2 and Claude gets a reminder and carries on.
+  After 3 reminders it lets the run end, and it fails open if the transcript can't be
+  read, so it can't stall a job. The script comes from the `.tooling` checkout of `main`,
+  so a change to it applies once merged.
+- **Deny rules.** `REVIEW_DENY_RULES` blocks `gh pr merge`, `gh api`, `git push` and
+  other writes, and reads of `.env` files. The allowlist already leaves these out, so
+  this is a second lock if someone widens it. Deny rules are checked first.
+
 ## Skills
 
 Skills live in `.claude/skills/` at the root of this repo, so they are live for anyone

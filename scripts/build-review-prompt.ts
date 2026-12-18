@@ -1072,6 +1072,49 @@ export const assemblePrompt = (
 const REVIEW_TOOLS =
   "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr diff:*),Bash(gh pr view:*),Skill,mcp__github_inline_comment__create_inline_comment"
 
+/**
+ * Things the review run never needs: merging, pushing, rewriting the checkout, calling the
+ * API directly, and reading secret files. The allowlist already leaves them out, so these
+ * deny rules are a second lock, for the day someone widens the allowlist. Deny rules are
+ * checked before everything else, so injected PR text can't talk its way past them.
+ */
+export const REVIEW_DENY_RULES = [
+  "Bash(gh pr merge:*)",
+  "Bash(gh pr close:*)",
+  "Bash(gh api:*)",
+  "Bash(git push:*)",
+  "Bash(git checkout:*)",
+  "Bash(git reset:*)",
+  "Bash(git clean:*)",
+  "Bash(git restore:*)",
+  "Read(**/.env)",
+  "Read(**/.env.local)",
+  "Read(**/.env.production)",
+]
+
+/**
+ * A Stop hook that sends Claude back when it tries to finish without delivering the
+ * summary. See review/hooks/on-stop.sh. The tooling repo is checked out at `.tooling`.
+ */
+export const stopHookSettings = (mode: "structured" | "comment"): string =>
+  JSON.stringify({
+    hooks: {
+      Stop: [
+        {
+          hooks: [
+            {
+              type: "command",
+              command: `bash "\${CLAUDE_PROJECT_DIR}/.tooling/review/hooks/on-stop.sh" ${mode}`,
+            },
+          ],
+        },
+      ],
+    },
+  })
+
+const guardArgs = (mode: "structured" | "comment"): string =>
+  ` --disallowedTools "${REVIEW_DENY_RULES.join(",")}" --settings '${stopHookSettings(mode)}'`
+
 const SUMMARY_SCHEMA =
   '{"type":"object","properties":{"summary":{"type":"string","description":"The review summary comment, in Markdown"}},"required":["summary"]}'
 
@@ -1090,12 +1133,12 @@ export const formatDelivery = (
     "Use `mcp__github_inline_comment__create_inline_comment` for inline code comments."
   if (inLean) {
     return {
-      toolArgs: `--allowedTools "${tools}" --json-schema '${SUMMARY_SCHEMA}'`,
+      toolArgs: `--allowedTools "${tools}" --json-schema '${SUMMARY_SCHEMA}'${guardArgs("structured")}`,
       section: `\n## How to Deliver Your Review\n\n${inline}\nReturn the summary comment as the \`summary\` field of your structured output. The workflow posts it on the PR; do not post it yourself.\n`,
     }
   }
   return {
-    toolArgs: `--allowedTools "Bash(gh pr comment:*),${tools}"`,
+    toolArgs: `--allowedTools "Bash(gh pr comment:*),${tools}"${guardArgs("comment")}`,
     section: `\n## How to Deliver Your Review\n\n${inline}\nPost the summary comment with \`gh pr comment ${prNumber}\`, once. Only post GitHub comments; do not submit review text as messages.\n`,
   }
 }
