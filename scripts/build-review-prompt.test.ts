@@ -52,6 +52,7 @@ import {
   reviewRange,
   SECURITY_LABEL,
   securityLabelJustAdded,
+  stopHookSettings,
   writeGeminiPrompt,
   writeSecurityDiff,
 } from "./build-review-prompt"
@@ -1723,7 +1724,33 @@ describe("formatDelivery", () => {
   it("allows the Agent tool only for the security pass", () => {
     expect(formatDelivery(true, "42").toolArgs).not.toContain("Agent")
     expect(formatDelivery(true, "42", true).toolArgs).toMatch(/,Agent"/)
-    expect(formatDelivery(false, "42", true).toolArgs).toMatch(/,Agent"$/)
+    expect(formatDelivery(false, "42", true).toolArgs).toMatch(
+      /,Agent" --disallowedTools/
+    )
+  })
+
+  it("denies merging, pushing and secret reads in every review", () => {
+    for (const lean of [true, false]) {
+      const { toolArgs } = formatDelivery(lean, "42")
+      expect(toolArgs).toContain("--disallowedTools")
+      expect(toolArgs).toContain("Bash(gh pr merge:*)")
+      expect(toolArgs).toContain("Bash(git push:*)")
+      expect(toolArgs).toContain("Read(**/.env)")
+    }
+  })
+
+  it("adds a Stop hook that checks the summary was delivered", () => {
+    const lean = formatDelivery(true, "42").toolArgs
+    const other = formatDelivery(false, "42").toolArgs
+
+    expect(lean).toContain('.tooling/review/hooks/on-stop.sh\\" structured')
+    expect(other).toContain('.tooling/review/hooks/on-stop.sh\\" comment')
+  })
+
+  it("keeps the --settings value valid JSON", () => {
+    const json = JSON.parse(stopHookSettings("comment"))
+
+    expect(json.hooks.Stop[0].hooks[0].type).toBe("command")
   })
 })
 
