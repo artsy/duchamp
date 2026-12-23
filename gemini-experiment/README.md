@@ -1,5 +1,8 @@
 # Gemini experiment
 
+> **Dismissed.** Nobody is enrolled, and the `ai-review-gemini` label still works until
+> the code is removed. See [experiments.md](../review/experiments.md) for why.
+
 An opt-in addition to the [AI PR review](../review/README.md). PRs in it get a second
 review from Gemini Neon 4, run in Google's Antigravity CLI (`agy`), from the same prompt
 and the same commit as Claude's. One comment shows the reviews side by side, and
