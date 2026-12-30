@@ -738,7 +738,7 @@ The reusable workflow checks out `scripts/security-scan-gate.js` from `${{ job.w
 
 - Semgrep excludes `test`, `tests`, `spec`, `__tests__`, `vendor`, `node_modules`, `dist`, and `build`. There is no file size limit; parse errors and rule timeouts are noted in the PR comment but do not block.
 - A PR that changes a `.semgrepignore` is scanned with the merge base's version, so changes take effect after merge.
-- OSV-Scanner scans all lockfiles recursively; if a root `osv-scanner.toml` exists, it is passed via `--config` so repo-wide ignores apply to subdirectory lockfiles too. Lockfiles listed in `.gitignore` are scanned as well, and the check fails if a lockfile changed by the PR cannot be parsed. Malware advisories (`MAL-`) always count as findings. New advisories without a CVSS score are logged as non-blocking warnings and noted in the PR comment.
+- OSV-Scanner scans all lockfiles recursively; if a root `osv-scanner.toml` exists, it is passed via `--config` so repo-wide ignores apply to subdirectory lockfiles too. Lockfiles listed in `.gitignore` are scanned as well, and the check fails if a lockfile changed by the PR cannot be parsed. Malware advisories (`MAL-`) count as findings even without a CVSS score. New advisories without a CVSS score are logged as non-blocking warnings and noted in the PR comment.
 - Betterleaks scans `merge-base..HEAD` including merge commits (`--include=merges`; merge-commit hits whose value is already in the merge base are dropped), redacts values, and logs the full untruncated findings list (including each finding's SHA-256 `fingerprint`) in the private GitHub Actions job logs.
 
 **Overrides (in the calling repo):**

@@ -221,6 +221,8 @@ jobs:
             base_dir="$RUNNER_TEMP/betterleaks-base"
             rm -rf "$base_dir" && mkdir -p "$base_dir"
             git -C repo archive "$BASE" | tar -x -C "$base_dir"
+            # Both scans apply the PR's ignore file, which the base may not have.
+            [ ! -f repo/.betterleaksignore ] || cp repo/.betterleaksignore "$base_dir/"
             betterleaks_scan "$base_dir" betterleaks-base.json auto .
             printf '%s\n' "$merges" > "$REPORTS_DIR/merge-commits.txt"
           fi
