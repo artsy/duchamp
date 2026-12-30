@@ -658,6 +658,81 @@ describe("security-scan-gate", () => {
     })
   })
 
+  describe("runGate scanner gaps", () => {
+    const run = async reports => {
+      writeReports(tmpDir, reports)
+      const { github, context, core } = createMocks()
+      const result = await runGate({
+        github,
+        context,
+        core,
+        reportsDir: tmpDir,
+        mode: "block",
+      })
+      return { ...result, core }
+    }
+
+    it("blocks known malware even though it has no CVSS score", async () => {
+      const head = {
+        results: [
+          {
+            source: { path: "/src/package-lock.json" },
+            packages: [
+              {
+                package: { name: "bad", version: "1.0.0" },
+                groups: [{ ids: ["GHSA-1"], aliases: ["MAL-1"] }],
+              },
+            ],
+          },
+        ],
+      }
+      const { findings, core } = await run({ "osv-head.json": head })
+      expect(findings).toEqual([
+        expect.objectContaining({ what: "GHSA-1", severity: "malware" }),
+      ])
+      expect(core.setFailed).toHaveBeenCalled()
+    })
+
+    it("says in the comment when Semgrep could not scan everything", async () => {
+      const { text } = await run({
+        "semgrep.json": { results: [], errors: [{ path: "a.py" }] },
+      })
+      expect(text).toContain("Semgrep reported 1 error(s)")
+    })
+
+    const hit = (sha, fingerprint) => ({
+      rule_id: "r",
+      attributes: { "git.sha": sha },
+      match: { fingerprint },
+    })
+    const complete = findings => ({ findings, scan: { state: "complete" } })
+
+    it("drops only merge-commit secrets already in the merge base", async () => {
+      const { findings } = await run({
+        "betterleaks.json": complete([
+          hit("merge00", "old"),
+          hit("merge00", "new"),
+          hit("plain00", "old"),
+        ]),
+        "betterleaks-base.json": complete([hit("", "old")]),
+        "merge-commits.txt": "merge00\n",
+      })
+      expect(findings.map(f => [f.commit, f.fingerprint])).toEqual([
+        ["merge00", "new"],
+        ["plain00", "old"],
+      ])
+    })
+
+    it("fails closed when the merge-base secret scan is incomplete", async () => {
+      await expect(
+        run({
+          "betterleaks-base.json": { findings: [] },
+          "merge-commits.txt": "merge00\n",
+        })
+      ).rejects.toThrow("Incomplete Betterleaks scan")
+    })
+  })
+
   describe("runGate", () => {
     it("fails closed on invalid mode", async () => {
       writeReports(tmpDir)

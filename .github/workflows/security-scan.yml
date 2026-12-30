@@ -115,6 +115,18 @@ jobs:
           set -euo pipefail
           # Note: /src must be writable because Semgrep --baseline-commit runs
           # `git reset --hard` (or creates a temporary git worktree on dirty repos) inside /src.
+          # A PR must not hide its own code, so scan with the merge base's
+          # .semgrepignore files (committed in this throwaway checkout, then undone).
+          ignores=':(glob)**/.semgrepignore'
+          if ! git -C repo diff --quiet "$BASE" HEAD -- "$ignores"; then
+            echo "::warning::This PR changes .semgrepignore; scanning with the merge base's version."
+            head="$(git -C repo rev-parse HEAD)"
+            trap 'git -C repo reset -q --hard "$head"' EXIT
+            git -C repo rm -qr --ignore-unmatch -- "$ignores"
+            git -C repo checkout -q "$BASE" -- "$ignores" 2>/dev/null || true # base has none
+            git -C repo -c user.name=security-scan -c user.email=security-scan@localhost \
+              -c commit.gpgsign=false commit -qm "security-scan: merge-base .semgrepignore"
+          fi
           docker run --rm \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e 'GIT_CONFIG_VALUE_0=*' \
             -v "$GITHUB_WORKSPACE/repo:/src" -v "$REPORTS_DIR:/reports" -w /src \
@@ -122,6 +134,7 @@ jobs:
             semgrep scan --config p/default --baseline-commit "$BASE" --severity ERROR \
             --exclude test --exclude tests --exclude spec --exclude __tests__ \
             --exclude vendor --exclude node_modules --exclude dist --exclude build \
+            --max-target-bytes 0 \
             --json --output /reports/semgrep.json --metrics off --disable-version-check --quiet .
 
       - name: OSV-Scanner (head and merge base)
@@ -133,6 +146,13 @@ jobs:
           trap cleanup EXIT
           rm -rf "$RUNNER_TEMP/osv-base"
           git -C repo worktree add --quiet --detach "$RUNNER_TEMP/osv-base" "$BASE"
+          # PackageOverrides can mute a whole ecosystem; only [[IgnoredVulns]] is supported.
+          while IFS= read -r -d '' file; do
+            if grep -qi PackageOverrides "repo/$file" 2>/dev/null; then
+              echo "::error::${file} uses PackageOverrides in a PR that changes it. Use [[IgnoredVulns]] instead." >&2
+              exit 1
+            fi
+          done < <(git -C repo diff -z --name-only "$BASE" HEAD -- ':(glob)**/osv-scanner.toml')
           osv() {
             # exit 1 = vulnerabilities found; anything else is a scanner failure.
             local config_args=()
@@ -142,14 +162,24 @@ jobs:
             local status=0
             docker run --rm -v "$1:/src:ro" -w /src \
               ghcr.io/google/osv-scanner:v2.8.0@sha256:ac5adadd5ad1bedcb2b09b68f7955084237754dbcc2cb77220fdb05d3d71cb7e \
-              scan source -r --allow-no-lockfiles --format json \
-              ${config_args[@]+"${config_args[@]}"} . > "$2" || status=$?
+              scan source -r --allow-no-lockfiles --no-ignore --format json \
+              ${config_args[@]+"${config_args[@]}"} . > "$2" 2> "$2.log" || status=$?
+            cat "$2.log" >&2
             if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
               return "$status"
             fi
           }
           osv "$GITHUB_WORKSPACE/repo" "$REPORTS_DIR/osv-head.json"
           osv "$RUNNER_TEMP/osv-base" "$REPORTS_DIR/osv-base.json"
+          # OSV skips an unreadable lockfile and still exits 0 or 1. Fail if this PR
+          # touched it; one already broken on the base must not block other PRs.
+          while IFS= read -r line; do
+            file="$(printf '%s\n' "$line" | sed -nE 's|^Error running [^ ]+ extractor: src/(.+): could not extract.*|\1|p')"
+            if [ -z "$file" ] || ! git -C repo diff --quiet "$BASE" HEAD -- ":(literal)${file}"; then
+              echo "::error::OSV-Scanner could not scan part of this PR: ${line}" >&2
+              exit 1
+            fi
+          done < <(grep '^Error running ' "$REPORTS_DIR/osv-head.json.log" || true)
 
       - name: Betterleaks (commits in PR, redacted, no validation)
         run: |
@@ -163,20 +193,36 @@ jobs:
           if [ -f repo/.betterleaksignore ]; then
             ignore_args=(--ignore-file /src/.betterleaksignore)
           fi
-          status=0
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE/repo:/src:ro" -v "$REPORTS_DIR:/reports" -w /src \
-            ghcr.io/betterleaks/betterleaks:v2.0.3@sha256:71cbc4c4a4e5778ee99f178c0ddd1cfd5c7df2619c95b159fe3514e0dab27cf3 \
-            git . --revision "${BASE}..HEAD" --include=merges --redact --silent --no-banner \
-            ${ignore_args[@]+"${ignore_args[@]}"} \
-            -o /reports/betterleaks.json 2>&1 | tee "$RUNNER_TEMP/betterleaks.log" || status=$?
-          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
-            exit "$status"
-          fi
-          # Betterleaks exits 0 even when it could not read the history: fail closed.
-          if grep -qiE "failed to scan|incomplete scan" "$RUNNER_TEMP/betterleaks.log"; then
-            echo "::error::Betterleaks scan was incomplete." >&2
-            exit 1
+          # scan <dir to mount> <report name> <betterleaks command...>
+          betterleaks_scan() {
+            local dir="$1" report="$2" status=0
+            shift 2
+            docker run --rm \
+              -v "$dir:/src:ro" -v "$REPORTS_DIR:/reports" -w /src \
+              ghcr.io/betterleaks/betterleaks:v2.0.3@sha256:71cbc4c4a4e5778ee99f178c0ddd1cfd5c7df2619c95b159fe3514e0dab27cf3 \
+              "$@" --redact --silent --no-banner --no-allow-signatures \
+              ${ignore_args[@]+"${ignore_args[@]}"} \
+              -o "/reports/${report}" 2>&1 | tee "$RUNNER_TEMP/betterleaks.log" || status=$?
+            if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+              exit "$status"
+            fi
+            # Betterleaks exits 0 even when it could not read the history: fail closed.
+            if grep -qiE "failed to scan|incomplete scan" "$RUNNER_TEMP/betterleaks.log"; then
+              echo "::error::Betterleaks scan was incomplete." >&2
+              exit 1
+            fi
+          }
+          betterleaks_scan "$GITHUB_WORKSPACE/repo" betterleaks.json \
+            git . --revision "${BASE}..HEAD" --include=merges
+          # A merge diffs against its first parent, so merging the base branch "adds"
+          # its secrets. Scan the merge base too; the gate drops what is already there.
+          merges="$(git -C repo rev-list --merges "${BASE}..HEAD")"
+          if [ -n "$merges" ]; then
+            base_dir="$RUNNER_TEMP/betterleaks-base"
+            rm -rf "$base_dir" && mkdir -p "$base_dir"
+            git -C repo archive "$BASE" | tar -x -C "$base_dir"
+            betterleaks_scan "$base_dir" betterleaks-base.json auto .
+            printf '%s\n' "$merges" > "$REPORTS_DIR/merge-commits.txt"
           fi
 
       - name: Gate and PR comment

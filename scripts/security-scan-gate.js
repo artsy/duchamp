@@ -62,7 +62,8 @@ function parseCvssScore(rawSeverity) {
  * packageName, vid, where, score }. Versions differ per lockfile, so version
  * is omitted from the key while sourcePath is kept so monorepos detect the
  * same vuln introduced in a second lockfile. `score` is `null` when
- * `max_severity` is missing, empty, or non-numeric.
+ * `max_severity` is missing, empty, or non-numeric. `malware` marks groups
+ * with a MAL- id or alias.
  */
 function osvGroups(report, rootPrefix = "/src/") {
   if (!report || !Array.isArray(report.results)) {
@@ -81,6 +82,9 @@ function osvGroups(report, rootPrefix = "/src/") {
         const score = parseCvssScore(group.max_severity)
         const packageName = name.toLowerCase()
         const vid = ids[0]
+        const malware = [...ids, ...(group.aliases || [])].some(id =>
+          id.startsWith("MAL-")
+        )
         const key = JSON.stringify([sourcePath, packageName, vid])
         const where = sourcePath
           ? `${name}@${version} (${sourcePath})`
@@ -93,6 +97,7 @@ function osvGroups(report, rootPrefix = "/src/") {
         ) {
           out.set(key, { sourcePath, packageName, vid, where, score })
         }
+        if (malware) out.get(key).malware = true
       }
     }
   }
@@ -122,7 +127,14 @@ function analyzeOsv(head, base, rootPrefix = "/src/") {
   const unscored = []
   for (const [key, entry] of headEntries) {
     if (baseGroups.has(key)) continue
-    if (entry.score === null) {
+    if (entry.malware) {
+      findings.push({
+        tool: "OSV",
+        where: entry.where,
+        what: entry.vid,
+        severity: "malware",
+      })
+    } else if (entry.score === null) {
       unscored.push({
         tool: "OSV",
         where: entry.where,
@@ -172,6 +184,29 @@ function betterleaksFindings(report) {
   })
 }
 
+/**
+ * A merge commit is diffed against its first parent, so merging the base branch
+ * "adds" the base branch's secrets. Drop merge-commit hits whose value is
+ * already in the merge base tree. Both files exist only when the PR has merges.
+ */
+function dropInheritedSecrets(report, reportsDir) {
+  const listPath = path.join(reportsDir, "merge-commits.txt")
+  if (!fs.existsSync(listPath)) return report
+  const merges = new Set(fs.readFileSync(listPath, "utf8").split(/\s+/))
+  const base = loadReport(path.join(reportsDir, "betterleaks-base.json"))
+  betterleaksFindings(base) // fail closed on an incomplete base scan
+  const old = new Set(base.findings.map(f => f.match?.fingerprint))
+  const findings = report.findings?.filter(
+    f =>
+      !(
+        merges.has(f.attributes?.["git.sha"]) &&
+        f.match?.fingerprint &&
+        old.has(f.match.fingerprint)
+      )
+  )
+  return { ...report, findings }
+}
+
 function mdCode(value) {
   return String(value)
     .replace(/\r\n|\r|\n/g, " ")
@@ -205,13 +240,19 @@ function formatUnscoredNote(unscoredOsv) {
   return `\n\n_Note: ${unscoredOsv.length} new unscored OSV advisory(ies) (no CVSS score, non-blocking): ${shown}${more}._`
 }
 
-function render(findings, { headSha = "", unscoredOsv = [] } = {}) {
+function render(
+  findings,
+  { headSha = "", unscoredOsv = [], semgrepErrors = 0 } = {}
+) {
   const sha = shortSha(headSha)
   const shaSuffix = sha ? ` (\`${mdCode(sha)}\`)` : ""
-  const unscoredNote = formatUnscoredNote(unscoredOsv)
+  const errorNote = semgrepErrors
+    ? `\n\n_Note: Semgrep reported ${semgrepErrors} error(s) (parse errors or rule timeouts), so some code may not have been scanned. See the GitHub Actions logs._`
+    : ""
+  const notes = errorNote + formatUnscoredNote(unscoredOsv)
 
   if (findings.length === 0) {
-    return `${MARKER}\n**Security scan:** no new findings${shaSuffix}.${unscoredNote}`
+    return `${MARKER}\n**Security scan:** no new findings${shaSuffix}.${notes}`
   }
 
   const header =
@@ -223,7 +264,7 @@ function render(findings, { headSha = "", unscoredOsv = [] } = {}) {
 
   const rows = []
   // Reserve space for overflow notice.
-  let used = header.length + unscoredNote.length + footer.length + 120
+  let used = header.length + notes.length + footer.length + 120
   for (const f of findings.slice(0, MAX_COMMENT_FINDINGS)) {
     let where = `\`${mdCode(f.where)}\``
     if (f.commit) {
@@ -249,7 +290,7 @@ function render(findings, { headSha = "", unscoredOsv = [] } = {}) {
   const overflow = omitted
     ? `\n\n_…and ${omitted} more finding(s); see GitHub Actions logs for the full list._`
     : ""
-  return `${header}${rows.join("\n")}${overflow}${unscoredNote}${footer}`
+  return `${header}${rows.join("\n")}${overflow}${notes}${footer}`
 }
 
 function isBotComment(comment) {
@@ -338,9 +379,11 @@ async function runGate({
   const osvBase = loadReport(path.join(reportsDir, "osv-base.json"))
   const betterleaks = loadReport(path.join(reportsDir, "betterleaks.json"))
 
-  if (Array.isArray(semgrep.errors) && semgrep.errors.length > 0) {
+  const semgrepErrors = Array.isArray(semgrep.errors) ? semgrep.errors : []
+  if (semgrepErrors.length > 0) {
+    const paths = [...new Set(semgrepErrors.map(e => e.path).filter(Boolean))]
     core.warning(
-      `Semgrep reported ${semgrep.errors.length} error(s) (parse errors or rule timeouts).`
+      `Semgrep reported ${semgrepErrors.length} error(s) (parse errors or rule timeouts).${paths.length ? ` ${paths.slice(0, 20).join(", ")}` : ""}`
     )
   }
 
@@ -357,7 +400,7 @@ async function runGate({
   const findings = [
     ...semgrepFindings(semgrep),
     ...osvBlocking,
-    ...betterleaksFindings(betterleaks),
+    ...betterleaksFindings(dropInheritedSecrets(betterleaks, reportsDir)),
   ]
 
   if (findings.length > 0) {
@@ -371,7 +414,11 @@ async function runGate({
     core.endGroup()
   }
 
-  const text = render(findings, { headSha, unscoredOsv })
+  const text = render(findings, {
+    headSha,
+    unscoredOsv,
+    semgrepErrors: semgrepErrors.length,
+  })
   core.info(text)
 
   try {
