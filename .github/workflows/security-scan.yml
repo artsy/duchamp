@@ -23,7 +23,6 @@ concurrency:
 
 jobs:
   security-scan:
-    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -200,7 +199,7 @@ jobs:
             })
 
       - name: Report scan failure
-        if: failure() && steps.verify.outcome == 'success' && steps.checkout-tooling.outcome == 'success' && steps.gate.outcome == 'skipped'
+        if: failure() && steps.verify.outcome == 'success' && steps.checkout-tooling.outcome == 'success' && steps.gate.outputs.commented != 'true'
         uses: actions/github-script@v8
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}

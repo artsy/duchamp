@@ -376,6 +376,9 @@ async function runGate({
 
   try {
     await upsertComment({ github, context, text })
+    if (typeof core.setOutput === "function") {
+      core.setOutput("commented", "true")
+    }
   } catch (error) {
     core.warning(`PR comment failed: ${error?.message ?? error}`)
   }

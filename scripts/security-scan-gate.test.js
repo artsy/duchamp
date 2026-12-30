@@ -54,6 +54,7 @@ function createMocks(existingComments = []) {
     info: jest.fn(),
     warning: jest.fn(),
     setFailed: jest.fn(),
+    setOutput: jest.fn(),
     startGroup: jest.fn(),
     endGroup: jest.fn(),
   }
@@ -674,6 +675,7 @@ describe("security-scan-gate", () => {
       await expect(
         runGate({ github, context, core, reportsDir: tmpDir, mode: "warn" })
       ).rejects.toThrow()
+      expect(core.setOutput).not.toHaveBeenCalled()
 
       writeReports(tmpDir, {
         "betterleaks.json": { findings: [], scan: { state: "incomplete" } },
@@ -681,6 +683,7 @@ describe("security-scan-gate", () => {
       await expect(
         runGate({ github, context, core, reportsDir: tmpDir, mode: "warn" })
       ).rejects.toThrow(/Incomplete Betterleaks scan/)
+      expect(core.setOutput).not.toHaveBeenCalled()
     })
 
     it("warns on Semgrep report.errors", async () => {
@@ -822,6 +825,7 @@ describe("security-scan-gate", () => {
         mode: "block",
       })
 
+      expect(core.setOutput).toHaveBeenCalledWith("commented", "true")
       expect(core.setFailed).toHaveBeenCalledWith(
         "Security scan found 1 new finding(s)."
       )
@@ -854,6 +858,7 @@ describe("security-scan-gate", () => {
       expect(core.warning).toHaveBeenCalledWith(
         "PR comment failed: GitHub 502 Bad Gateway"
       )
+      expect(core.setOutput).not.toHaveBeenCalled()
       expect(core.setFailed).toHaveBeenCalledWith(
         "Security scan found 1 new finding(s)."
       )
@@ -879,6 +884,7 @@ describe("security-scan-gate", () => {
         issue_number: 123,
         body: `${MARKER}\n**Security scan:** no new findings (\`fedcba9\`).`,
       })
+      expect(core.setOutput).toHaveBeenCalledWith("commented", "true")
       expect(core.setFailed).not.toHaveBeenCalled()
     })
   })

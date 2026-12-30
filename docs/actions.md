@@ -709,7 +709,7 @@ Copy `templates/run-security-scan.yml` into the calling repo:
 name: Security Scan
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
     branches: [main] # use [master] for repos whose default branch is master
 jobs:
   security-scan:
@@ -721,7 +721,7 @@ jobs:
       mode: warn
 ```
 
-Including `edited` in `types` lets the scan re-run automatically when a PR's base branch is retargeted (stacked PRs); title/body edits are skipped by the reusable workflow's job condition.
+Repos using stacked PRs can omit `branches: [main]` rather than adding `edited` with a job-level skip condition (a skipped required check can replace a prior failing check on the same SHA).
 
 **Inputs:**
 
