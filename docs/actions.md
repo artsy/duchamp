@@ -18,6 +18,7 @@ This document provides detailed reference information for all GitHub Actions ava
 | `incident-facilitate-review.yml`     | Pick a random facilitator for the Incident Review | For scheduled Slack Incident Review facilitator selection |
 | `daily-datadog-triage.yml`           | Open one pre-triaged issue from Datadog errors | For private repos triaging production errors |
 | `dependabot-automerge.yml`           | Auto-merge low-risk (patch/minor) Dependabot PRs | For repos with a required check + branch protection |
+| `security-scan.yml`                  | PR SAST, dependency vuln, and secret scan (new findings only) | For **private** repos only |
 
 ## Action Reference
 
@@ -695,6 +696,39 @@ jobs:
 
 ---
 
+### security-scan.yml
+
+**Purpose**: Run Semgrep (SAST, severity `ERROR`), OSV-Scanner (CVSS >= 7.0 dependency vulnerabilities), and Betterleaks (redacted secrets) on PRs, reporting only new findings compared with the merge base in a single idempotent PR comment.
+
+**Use Case**: **Private repositories only.** The workflow fails closed if run on a public repository (where GitHub Actions logs are public) or on any trigger other than `pull_request` (never use `pull_request_target`).
+
+```yaml
+# .github/workflows/run-security-scan.yml
+name: Security Scan
+on:
+  pull_request:
+    branches: [main] # use [master] for repos whose default branch is master
+jobs:
+  security-scan:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: artsy/duchamp/.github/workflows/security-scan.yml@main
+```
+
+**Inputs:**
+
+- `mode` (optional): `warn` (comment only, default) | `block` (also fail the job on new findings).
+- `tooling-ref` (optional): `artsy/duchamp` ref to load `scripts/security-scan-gate.js` from. Default: `main`.
+
+**Overrides (in the calling repo):**
+
+- Semgrep: `# nosemgrep: <rule> -- <reason>`
+- OSV-Scanner: an `[[IgnoredVulns]]` entry with `ignoreUntil` and `reason` in `osv-scanner.toml`
+- Betterleaks: the finding fingerprint in `.betterleaksignore`
+
+---
+
 ## Reusable Action
 
 ### setup-and-install
@@ -739,6 +773,7 @@ jobs:
 | Scheduled upcoming on-call reminders | `incident-next-on-call.yml`    | Notifies engineers ahead of their shift starting |
 | Scheduled Incident Review facilitator selection | `incident-facilitate-review.yml` | Picks a random on-call participant to facilitate |
 | Daily production error triage    | `daily-datadog-triage.yml`           | Private repos only; opens one issue per run |
+| PR security scan (SAST/OSV/secrets) | `security-scan.yml`               | Private repos only; new findings vs merge base |
 | Custom workflows                | `setup-and-install` action           | Use as a step in custom workflows    |
 
 ## Security Considerations

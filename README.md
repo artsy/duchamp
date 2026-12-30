@@ -10,6 +10,7 @@ Duchamp provides shared GitHub Actions and Danger.js configurations that help en
 - **Dependency management** checks via Danger
 - **Standardized CI/CD workflows** for Node.js projects
 - **Conventional commits** validation
+- **PR security scanning** (Semgrep, OSV-Scanner, Betterleaks) for private repositories
 - **AGENTS.md tooling** — lint and auto-sync agent instruction files across repos
 
 ## 🚀 Quick Start

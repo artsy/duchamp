@@ -1,0 +1,184 @@
+name: Security Scan
+
+# Reusable workflow: PR security gate for PRIVATE Artsy repositories.
+# Runs Semgrep (SAST), OSV-Scanner (CVSS >= 7.0 dependency vulns), and
+# Betterleaks (redacted secrets) on new findings only (vs. merge base).
+# Posts one idempotent PR comment and, in block mode, fails the job.
+#
+# NEVER use this workflow on public repositories: GitHub Actions logs on
+# public repos are public and would expose security findings.
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: "warn = comment only; block = fail the job on new findings."
+        default: "warn"
+        required: false
+        type: string
+      tooling-ref:
+        description: "Ref in artsy/duchamp to load scripts/security-scan-gate.js from."
+        default: "main"
+        required: false
+        type: string
+
+concurrency:
+  group: security-scan-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Verify private repository and inputs
+        env:
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+          EVENT_NAME: ${{ github.event_name }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          if [ "${REPO_PRIVATE:-}" != "true" ]; then
+            echo "::error::security-scan is for PRIVATE repositories only (GitHub Actions logs on public repos are public)." >&2
+            exit 1
+          fi
+          if [ "${EVENT_NAME:-}" != "pull_request" ]; then
+            echo "::error::security-scan must be triggered on pull_request (got '${EVENT_NAME:-}'). Never use pull_request_target." >&2
+            exit 1
+          fi
+          case "${MODE:-}" in
+            warn|block) ;;
+            *)
+              echo "::error::Invalid mode '${MODE:-}': expected 'warn' or 'block'." >&2
+              exit 1
+              ;;
+          esac
+
+      # Full history is required for Semgrep --baseline-commit, OSV base worktree,
+      # and Betterleaks commit range. persist-credentials: false ensures scanner
+      # containers never see a git token in .git/config.
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Kept outside repo/ so scanners never scan artsy/duchamp.
+      - name: Checkout gate script
+        uses: actions/checkout@v4
+        with:
+          repository: artsy/duchamp
+          ref: ${{ inputs.tooling-ref }}
+          path: tooling
+          sparse-checkout: scripts/security-scan-gate.js
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Find merge base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASE_SHA:-}" ]; then
+            echo "::error::Missing pull_request.base.sha; cannot compute merge base." >&2
+            exit 1
+          fi
+          if ! git -C repo cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+            git -C repo -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" \
+              fetch --quiet --no-tags origin "$BASE_SHA"
+          fi
+          BASE="$(git -C repo merge-base HEAD "$BASE_SHA")"
+          if [ -z "$BASE" ]; then
+            echo "::error::Failed to compute merge base between HEAD and ${BASE_SHA}." >&2
+            exit 1
+          fi
+          REPORTS_DIR="$RUNNER_TEMP/security-scan-reports"
+          rm -rf "$REPORTS_DIR" && mkdir -p "$REPORTS_DIR"
+          {
+            echo "BASE=${BASE}"
+            echo "REPORTS_DIR=${REPORTS_DIR}"
+          } >> "$GITHUB_ENV"
+          echo "Merge base: ${BASE}"
+
+      - name: Semgrep (new findings, severity ERROR)
+        run: |
+          set -euo pipefail
+          # Note: /src must be writable because Semgrep --baseline-commit creates a
+          # temporary git worktree under .git/worktrees when findings exist in HEAD.
+          docker run --rm \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e 'GIT_CONFIG_VALUE_0=*' \
+            -v "$GITHUB_WORKSPACE/repo:/src" -v "$REPORTS_DIR:/reports" -w /src \
+            semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40 \
+            semgrep scan --config p/default --baseline-commit "$BASE" --severity ERROR \
+            --exclude test --exclude tests --exclude spec --exclude __tests__ \
+            --exclude vendor --exclude node_modules --exclude dist --exclude build \
+            --json --output /reports/semgrep.json --metrics off --disable-version-check --quiet .
+
+      - name: OSV-Scanner (head and merge base)
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/osv-base"
+          git -C repo worktree add --quiet --detach "$RUNNER_TEMP/osv-base" "$BASE"
+          osv() {
+            # exit 1 = vulnerabilities found; anything else is a scanner failure.
+            local status=0
+            docker run --rm -v "$1:/src:ro" -w /src \
+              ghcr.io/google/osv-scanner:v2.8.0@sha256:ac5adadd5ad1bedcb2b09b68f7955084237754dbcc2cb77220fdb05d3d71cb7e \
+              scan source -r . --allow-no-lockfiles --format json > "$2" || status=$?
+            if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+              return "$status"
+            fi
+          }
+          osv "$GITHUB_WORKSPACE/repo" "$REPORTS_DIR/osv-head.json"
+          osv "$RUNNER_TEMP/osv-base" "$REPORTS_DIR/osv-base.json"
+
+      - name: Betterleaks (commits in PR, redacted, no validation)
+        run: |
+          set -euo pipefail
+          if [ "$(git -C repo rev-list --count "${BASE}..HEAD")" -eq 0 ]; then
+            echo "No commits in ${BASE}..HEAD; skipping Betterleaks."
+            printf '{"findings": []}\n' > "$REPORTS_DIR/betterleaks.json"
+            exit 0
+          fi
+          ignore_args=()
+          if [ -f repo/.betterleaksignore ]; then
+            ignore_args=(--ignore-file /src/.betterleaksignore)
+          fi
+          status=0
+          docker run --rm \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e 'GIT_CONFIG_VALUE_0=*' \
+            -v "$GITHUB_WORKSPACE/repo:/src:ro" -v "$REPORTS_DIR:/reports" -w /src \
+            ghcr.io/betterleaks/betterleaks:v2.0.3@sha256:71cbc4c4a4e5778ee99f178c0ddd1cfd5c7df2619c95b159fe3514e0dab27cf3 \
+            git . --revision "${BASE}..HEAD" --redact --silent --no-banner \
+            ${ignore_args[@]+"${ignore_args[@]}"} \
+            -o /reports/betterleaks.json 2>&1 | tee "$RUNNER_TEMP/betterleaks.log" || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            exit "$status"
+          fi
+          # Betterleaks exits 0 even when it could not read the history: fail closed.
+          if grep -qiE "failed to scan|incomplete scan" "$RUNNER_TEMP/betterleaks.log"; then
+            echo "::error::Betterleaks scan was incomplete." >&2
+            exit 1
+          fi
+
+      - name: Gate and PR comment
+        uses: actions/github-script@v7
+        env:
+          MODE: ${{ inputs.mode }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const { runGate } = require("./tooling/scripts/security-scan-gate.js")
+            await runGate({
+              github,
+              context,
+              core,
+              reportsDir: process.env.REPORTS_DIR,
+              mode: process.env.MODE,
+            })
