@@ -1,0 +1,27 @@
+# Copy into a PRIVATE repo as `.github/workflows/run-security-scan.yml`.
+#
+# Runs Semgrep (SAST, severity ERROR), OSV-Scanner (CVSS >= 7.0 dependency
+# vulnerabilities), and Betterleaks (redacted secrets) on PRs, reporting only
+# new findings vs. the merge base in a single idempotent PR comment.
+#
+# NEVER use this workflow on public repositories: GitHub Actions logs on
+# public repos are public and would expose security findings.
+#
+# Default branch: change `branches: [main]` to `[master]` if needed.
+# Required check name (for branch protection / org rulesets):
+#   security-scan / security-scan
+name: Security Scan
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [main]
+
+jobs:
+  security-scan:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: artsy/duchamp/.github/workflows/security-scan.yml@main
+    with:
+      mode: warn

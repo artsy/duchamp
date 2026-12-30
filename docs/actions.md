@@ -702,11 +702,14 @@ jobs:
 
 **Use Case**: **Private repositories only.** The workflow fails closed if run on a public repository (where GitHub Actions logs are public) or on any trigger other than `pull_request` (never use `pull_request_target`).
 
+Copy `templates/run-security-scan.yml` into the calling repo:
+
 ```yaml
 # .github/workflows/run-security-scan.yml
 name: Security Scan
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches: [main] # use [master] for repos whose default branch is master
 jobs:
   security-scan:
@@ -714,18 +717,33 @@ jobs:
       contents: read
       pull-requests: write
     uses: artsy/duchamp/.github/workflows/security-scan.yml@main
+    with:
+      mode: warn
 ```
+
+Including `edited` in `types` lets the scan re-run automatically when a PR's base branch is retargeted (stacked PRs); title/body edits are skipped by the reusable workflow's job condition.
 
 **Inputs:**
 
 - `mode` (optional): `warn` (comment only, default) | `block` (also fail the job on new findings).
-- `tooling-ref` (optional): `artsy/duchamp` ref to load `scripts/security-scan-gate.js` from. Default: `main`.
+
+The reusable workflow checks out `scripts/security-scan-gate.js` from `${{ job.workflow_repository }}` at `${{ job.workflow_sha }}`, so the workflow and gate script are always pinned to the same immutable commit automatically.
+
+**Branch protection / org rulesets:**
+
+- Exact CheckRun API name: `security-scan / security-scan`
+
+**Scanner defaults & exclusions:**
+
+- Semgrep excludes `test`, `tests`, `spec`, `__tests__`, `vendor`, `node_modules`, `dist`, and `build`.
+- OSV-Scanner scans all lockfiles recursively; if a root `osv-scanner.toml` exists, it is passed via `--config` so repo-wide ignores apply to subdirectory lockfiles too. New advisories without a CVSS score are logged as non-blocking warnings and noted in the PR comment.
+- Betterleaks scans `merge-base..HEAD` including merge commits (`--include=merges`), redacts values, and logs the full untruncated findings list (including each finding's SHA-256 `fingerprint`) in the private GitHub Actions job logs.
 
 **Overrides (in the calling repo):**
 
 - Semgrep: `# nosemgrep: <rule> -- <reason>`
-- OSV-Scanner: an `[[IgnoredVulns]]` entry with `ignoreUntil` and `reason` in `osv-scanner.toml`
-- Betterleaks: the finding fingerprint in `.betterleaksignore`
+- OSV-Scanner: an `[[IgnoredVulns]]` entry with `effectiveUntil` and `reason` in `osv-scanner.toml`
+- Betterleaks: copy the finding's `fingerprint` from the GitHub Actions job logs into `.betterleaksignore`
 
 ---
 

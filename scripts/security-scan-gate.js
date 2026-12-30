@@ -5,6 +5,7 @@ const MARKER = "<!-- artsy-security-scan -->"
 const OSV_MIN_CVSS = 7.0
 const MAX_COMMENT_FINDINGS = 50
 const MAX_COMMENT_CHARS = 60000
+const MAX_UNSCORED_IN_COMMENT = 10
 const DEFAULT_REPORTS_DIR = "/tmp/security-scan-reports"
 const VALID_MODES = new Set(["warn", "block"])
 
@@ -22,10 +23,13 @@ function loadReport(filePath) {
 }
 
 function semgrepFindings(report) {
+  if (!report || !Array.isArray(report.results)) {
+    throw new Error("Invalid Semgrep report: missing results array")
+  }
   // Semgrep already dropped findings present at --baseline-commit.
-  return (report.results || []).map(r => ({
+  return report.results.map(r => ({
     tool: "Semgrep",
-    where: `${r.path}:${r.start.line}`,
+    where: `${r.path}:${r.start?.line ?? "?"}`,
     what: r.check_id,
     severity: (r.extra && r.extra.severity) || "",
   }))
@@ -45,15 +49,27 @@ function stripRootPrefix(sourcePath, rootPrefix) {
   return sourcePath
 }
 
+function parseCvssScore(rawSeverity) {
+  if (rawSeverity === null || rawSeverity === undefined) return null
+  const text = String(rawSeverity).trim()
+  if (!text) return null
+  const parsed = Number.parseFloat(text)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
 /**
  * Map (sourcePath, lowercase package name, first vuln id) -> { sourcePath,
  * packageName, vid, where, score }. Versions differ per lockfile, so version
  * is omitted from the key while sourcePath is kept so monorepos detect the
- * same vuln introduced in a second lockfile.
+ * same vuln introduced in a second lockfile. `score` is `null` when
+ * `max_severity` is missing, empty, or non-numeric.
  */
 function osvGroups(report, rootPrefix = "/src/") {
+  if (!report || !Array.isArray(report.results)) {
+    throw new Error("Invalid OSV report: missing results array")
+  }
   const out = new Map()
-  for (const result of report.results || []) {
+  for (const result of report.results) {
     const rawPath = (result.source && result.source.path) || ""
     const sourcePath = stripRootPrefix(rawPath, rootPrefix)
     for (const pkg of result.packages || []) {
@@ -62,8 +78,7 @@ function osvGroups(report, rootPrefix = "/src/") {
       for (const group of pkg.groups || []) {
         const ids = group.ids || []
         if (ids.length === 0) continue
-        const parsedScore = Number.parseFloat(group.max_severity ?? 0)
-        const score = Number.isFinite(parsedScore) ? parsedScore : 0
+        const score = parseCvssScore(group.max_severity)
         const packageName = name.toLowerCase()
         const vid = ids[0]
         const key = JSON.stringify([sourcePath, packageName, vid])
@@ -71,7 +86,11 @@ function osvGroups(report, rootPrefix = "/src/") {
           ? `${name}@${version} (${sourcePath})`
           : `${name}@${version}`
         const existing = out.get(key)
-        if (!existing || score > existing.score) {
+        if (
+          !existing ||
+          (score !== null &&
+            (existing.score === null || score > existing.score))
+        ) {
           out.set(key, { sourcePath, packageName, vid, where, score })
         }
       }
@@ -90,7 +109,7 @@ function formatCvss(score) {
   return Number.isInteger(score) ? score.toFixed(1) : String(score)
 }
 
-function osvFindings(head, base, rootPrefix = "/src/") {
+function analyzeOsv(head, base, rootPrefix = "/src/") {
   const baseGroups = osvGroups(base, rootPrefix)
   const headEntries = Array.from(osvGroups(head, rootPrefix).entries()).sort(
     ([, a], [, b]) =>
@@ -100,8 +119,17 @@ function osvFindings(head, base, rootPrefix = "/src/") {
   )
 
   const findings = []
+  const unscored = []
   for (const [key, entry] of headEntries) {
-    if (entry.score >= OSV_MIN_CVSS && !baseGroups.has(key)) {
+    if (baseGroups.has(key)) continue
+    if (entry.score === null) {
+      unscored.push({
+        tool: "OSV",
+        where: entry.where,
+        what: entry.vid,
+        severity: "unscored",
+      })
+    } else if (entry.score >= OSV_MIN_CVSS) {
       findings.push({
         tool: "OSV",
         where: entry.where,
@@ -110,18 +138,32 @@ function osvFindings(head, base, rootPrefix = "/src/") {
       })
     }
   }
-  return findings
+  return { findings, unscored }
+}
+
+function osvFindings(head, base, rootPrefix = "/src/") {
+  return analyzeOsv(head, base, rootPrefix).findings
 }
 
 function betterleaksFindings(report) {
+  if (!report || !Array.isArray(report.findings)) {
+    throw new Error("Invalid Betterleaks report: missing findings array")
+  }
+  if (!report.scan || report.scan.state !== "complete") {
+    const state = report.scan ? report.scan.state : "missing"
+    throw new Error(
+      `Incomplete Betterleaks scan (scan.state=${state}); failing closed`
+    )
+  }
   // Scanned range is merge-base..HEAD, so every hit is new. Values are redacted.
-  return (report.findings || []).map(f => {
+  return report.findings.map(f => {
     const commit = ((f.attributes && f.attributes["git.sha"]) || "").slice(0, 7)
     const item = {
       tool: "Betterleaks",
-      where: `${f.location.path}:${f.location.start_line ?? "?"}`,
+      where: `${f.location?.path ?? "?"}:${f.location?.start_line ?? "?"}`,
       what: f.rule_id,
       severity: "secret",
+      fingerprint: f.match?.fingerprint || "",
     }
     if (commit) {
       item.commit = commit
@@ -137,29 +179,67 @@ function mdCode(value) {
     .replace(/`/g, "'")
 }
 
-function render(findings) {
+function shortSha(headSha) {
+  return headSha ? String(headSha).trim().slice(0, 7) : ""
+}
+
+function truncateText(value, maxLen) {
+  const s = String(value)
+  if (s.length <= maxLen) return s
+  return `${s.slice(0, Math.max(0, maxLen - 1))}…`
+}
+
+function formatUnscoredNote(unscoredOsv) {
+  if (!unscoredOsv || unscoredOsv.length === 0) return ""
+  const shown = unscoredOsv
+    .slice(0, MAX_UNSCORED_IN_COMMENT)
+    .map(
+      u =>
+        `\`${mdCode(truncateText(u.what, 80))}\` (\`${mdCode(truncateText(u.where, 120))}\`)`
+    )
+    .join(", ")
+  const more =
+    unscoredOsv.length > MAX_UNSCORED_IN_COMMENT
+      ? ` (+${unscoredOsv.length - MAX_UNSCORED_IN_COMMENT} more in GitHub Actions logs)`
+      : ""
+  return `\n\n_Note: ${unscoredOsv.length} new unscored OSV advisory(ies) (no CVSS score, non-blocking): ${shown}${more}._`
+}
+
+function render(findings, { headSha = "", unscoredOsv = [] } = {}) {
+  const sha = shortSha(headSha)
+  const shaSuffix = sha ? ` (\`${mdCode(sha)}\`)` : ""
+  const unscoredNote = formatUnscoredNote(unscoredOsv)
+
   if (findings.length === 0) {
-    return `${MARKER}\n**Security scan:** no new findings.`
+    return `${MARKER}\n**Security scan:** no new findings${shaSuffix}.${unscoredNote}`
   }
 
   const header =
-    `${MARKER}\n**Security scan:** ${findings.length} new finding(s) in this PR.\n\n` +
+    `${MARKER}\n**Security scan:** ${findings.length} new finding(s) in this PR${shaSuffix}.\n\n` +
     "| Tool | Where | Rule / ID | Severity |\n|---|---|---|---|\n"
   const footer =
     "\n\nOverrides: `# nosemgrep: <rule> -- <reason>`, an `[[IgnoredVulns]]` entry with " +
-    "`ignoreUntil` and `reason` in `osv-scanner.toml`, or the fingerprint in `.betterleaksignore`."
+    "`effectiveUntil` and `reason` in `osv-scanner.toml`, or the fingerprint in `.betterleaksignore`."
 
   const rows = []
   // Reserve space for overflow notice.
-  let used = header.length + footer.length + 120
+  let used = header.length + unscoredNote.length + footer.length + 120
   for (const f of findings.slice(0, MAX_COMMENT_FINDINGS)) {
     let where = `\`${mdCode(f.where)}\``
     if (f.commit) {
       where += ` (\`${mdCode(f.commit)}\`)`
     }
-    const row = `| ${mdCode(f.tool)} | ${where} | \`${mdCode(f.what)}\` | ${mdCode(f.severity)} |`
-    if (rows.length > 0 && used + row.length + 1 > MAX_COMMENT_CHARS) {
-      break
+    let row = `| ${mdCode(f.tool)} | ${where} | \`${mdCode(f.what)}\` | ${mdCode(f.severity)} |`
+    const maxRowLen = MAX_COMMENT_CHARS - used - 1
+    if (row.length > maxRowLen) {
+      if (rows.length > 0) {
+        break
+      }
+      const commitPart = f.commit ? ` (\`${mdCode(f.commit)}\`)` : ""
+      row = `| ${mdCode(f.tool)} | \`${truncateText(mdCode(f.where), 200)}\`${commitPart} | \`${truncateText(mdCode(f.what), 200)}\` | ${truncateText(mdCode(f.severity), 64)} |`
+      if (row.length > maxRowLen && maxRowLen > 10) {
+        row = truncateText(row, maxRowLen)
+      }
     }
     rows.push(row)
     used += row.length + 1
@@ -169,14 +249,11 @@ function render(findings) {
   const overflow = omitted
     ? `\n\n_…and ${omitted} more finding(s); see GitHub Actions logs for the full list._`
     : ""
-  return `${header}${rows.join("\n")}${overflow}${footer}`
+  return `${header}${rows.join("\n")}${overflow}${unscoredNote}${footer}`
 }
 
 function isBotComment(comment) {
-  return (
-    comment.user?.login === "github-actions[bot]" ||
-    comment.user?.type === "Bot"
-  )
+  return comment.user?.login === "github-actions[bot]"
 }
 
 async function upsertComment({ github, context, text }) {
@@ -201,23 +278,23 @@ async function upsertComment({ github, context, text }) {
       isBotComment(comment)
   )
 
-  for (const existing of matchingBotComments) {
-    if (existing.body === text) {
-      return { action: "unchanged", commentId: existing.id }
+  const latest = matchingBotComments[matchingBotComments.length - 1]
+  if (latest) {
+    if (latest.body === text) {
+      return { action: "unchanged", commentId: latest.id }
     }
     try {
       await github.rest.issues.updateComment({
         owner,
         repo,
-        comment_id: existing.id,
+        comment_id: latest.id,
         body: text,
       })
-      return { action: "updated", commentId: existing.id }
+      return { action: "updated", commentId: latest.id }
     } catch (error) {
-      if (error && (error.status === 403 || error.status === 404)) {
-        continue
+      if (!error || (error.status !== 403 && error.status !== 404)) {
+        throw error
       }
-      throw error
     }
   }
 
@@ -230,12 +307,25 @@ async function upsertComment({ github, context, text }) {
   return { action: "created" }
 }
 
+async function reportFailure({ github, context, core, headSha = "" }) {
+  const sha = shortSha(headSha)
+  const onSha = sha ? ` on \`${mdCode(sha)}\`` : ""
+  const text = `${MARKER}\n**Security scan:** scan failed${onSha} — see GitHub Actions logs.`
+  try {
+    return await upsertComment({ github, context, text })
+  } catch (error) {
+    core.warning(`PR failure comment failed: ${error?.message ?? error}`)
+    return { action: "failed" }
+  }
+}
+
 async function runGate({
   github,
   context,
   core,
   reportsDir = DEFAULT_REPORTS_DIR,
   mode = "warn",
+  headSha = "",
 }) {
   if (!VALID_MODES.has(mode)) {
     throw new Error(
@@ -248,13 +338,40 @@ async function runGate({
   const osvBase = loadReport(path.join(reportsDir, "osv-base.json"))
   const betterleaks = loadReport(path.join(reportsDir, "betterleaks.json"))
 
+  if (Array.isArray(semgrep.errors) && semgrep.errors.length > 0) {
+    core.warning(
+      `Semgrep reported ${semgrep.errors.length} error(s) (parse errors or rule timeouts).`
+    )
+  }
+
+  const { findings: osvBlocking, unscored: unscoredOsv } = analyzeOsv(
+    osvHead,
+    osvBase
+  )
+  for (const u of unscoredOsv) {
+    core.warning(
+      `Unscored OSV advisory (non-blocking): ${u.what} in ${u.where}`
+    )
+  }
+
   const findings = [
     ...semgrepFindings(semgrep),
-    ...osvFindings(osvHead, osvBase),
+    ...osvBlocking,
     ...betterleaksFindings(betterleaks),
   ]
 
-  const text = render(findings)
+  if (findings.length > 0) {
+    core.startGroup(`All security scan findings (${findings.length})`)
+    for (const f of findings) {
+      const parts = [`[${f.tool}]`, f.where, f.what, f.severity]
+      if (f.commit) parts.push(`commit=${f.commit}`)
+      if (f.fingerprint) parts.push(`fingerprint=${f.fingerprint}`)
+      core.info(parts.join(" | "))
+    }
+    core.endGroup()
+  }
+
+  const text = render(findings, { headSha, unscoredOsv })
   core.info(text)
 
   try {
@@ -267,7 +384,7 @@ async function runGate({
     core.setFailed(`Security scan found ${findings.length} new finding(s).`)
   }
 
-  return { findings, text }
+  return { findings, unscoredOsv, text }
 }
 
 module.exports = {
@@ -279,10 +396,14 @@ module.exports = {
   loadReport,
   semgrepFindings,
   osvGroups,
+  analyzeOsv,
   osvFindings,
   betterleaksFindings,
   mdCode,
+  shortSha,
   render,
+  isBotComment,
   upsertComment,
+  reportFailure,
   runGate,
 }

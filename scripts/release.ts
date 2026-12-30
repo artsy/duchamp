@@ -126,7 +126,7 @@ const AREAS: [string, RegExp][] = [
   ],
   [
     "Danger and PR checks",
-    /^(\.github\/workflows\/(danger|danger-yarn|dangerfile|add-version-label|conventional-commits-check|npm-audit|remind-to-update-docs|merge-on-green)\.yml|\.github\/actions\/setup-and-install\/|(scripts\/)?(danger-yarn|add-version-label)\.ts$|scripts\/(check-pr-exclusions|npm-audit))/,
+    /^(\.github\/workflows\/(danger|danger-yarn|dangerfile|add-version-label|conventional-commits-check|npm-audit|remind-to-update-docs|merge-on-green|security-scan)\.yml|\.github\/actions\/setup-and-install\/|(scripts\/)?(danger-yarn|add-version-label)\.ts$|scripts\/(check-pr-exclusions|npm-audit|security-scan-gate))/,
   ],
   ["Docs", /^(docs\/|README\.md$)/],
 ]

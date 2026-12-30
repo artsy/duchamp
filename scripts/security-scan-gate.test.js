@@ -8,11 +8,14 @@ const {
   loadReport,
   semgrepFindings,
   osvGroups,
+  analyzeOsv,
   osvFindings,
   betterleaksFindings,
   mdCode,
   render,
+  isBotComment,
   upsertComment,
+  reportFailure,
   runGate,
 } = require("./security-scan-gate")
 
@@ -21,7 +24,7 @@ function writeReports(dir, overrides = {}) {
     "semgrep.json": { results: [] },
     "osv-head.json": { results: [] },
     "osv-base.json": { results: [] },
-    "betterleaks.json": { findings: [] },
+    "betterleaks.json": { findings: [], scan: { state: "complete" } },
   }
   const files = { ...defaults, ...overrides }
   for (const [name, content] of Object.entries(files)) {
@@ -51,6 +54,8 @@ function createMocks(existingComments = []) {
     info: jest.fn(),
     warning: jest.fn(),
     setFailed: jest.fn(),
+    startGroup: jest.fn(),
+    endGroup: jest.fn(),
   }
   return { github, context, core }
 }
@@ -85,7 +90,7 @@ describe("security-scan-gate", () => {
   })
 
   describe("semgrepFindings", () => {
-    it("extracts tool, where, what, and severity", () => {
+    it("extracts tool, where, what, and severity (guarding missing start.line)", () => {
       const report = {
         results: [
           {
@@ -93,6 +98,10 @@ describe("security-scan-gate", () => {
             start: { line: 42 },
             check_id: "ruby.rails.security.sql-injection",
             extra: { severity: "ERROR" },
+          },
+          {
+            path: "app/models/user.rb",
+            check_id: "ruby.rails.security.mass-assignment",
           },
         ],
       }
@@ -104,11 +113,24 @@ describe("security-scan-gate", () => {
           what: "ruby.rails.security.sql-injection",
           severity: "ERROR",
         },
+        {
+          tool: "Semgrep",
+          where: "app/models/user.rb:?",
+          what: "ruby.rails.security.mass-assignment",
+          severity: "",
+        },
       ])
+    })
+
+    it("throws when results array is missing (fail closed)", () => {
+      expect(() => semgrepFindings({})).toThrow(/missing results array/)
+      expect(() => semgrepFindings({ results: null })).toThrow(
+        /missing results array/
+      )
     })
   })
 
-  describe("osvGroups and osvFindings", () => {
+  describe("osvGroups, analyzeOsv, and osvFindings", () => {
     const makeOsvReport = entries => ({
       results: entries.map(({ sourcePath, packages }) => ({
         source: { path: sourcePath },
@@ -117,6 +139,13 @@ describe("security-scan-gate", () => {
           groups: p.groups,
         })),
       })),
+    })
+
+    it("throws when results array is missing (fail closed)", () => {
+      expect(() => osvGroups({})).toThrow(/missing results array/)
+      expect(() => osvGroups({ results: "bad" })).toThrow(
+        /missing results array/
+      )
     })
 
     it("normalizes both /src/ and /src prefixes cleanly", () => {
@@ -224,16 +253,30 @@ describe("security-scan-gate", () => {
       ])
     })
 
-    it("handles missing source path and non-numeric max_severity safely", () => {
+    it("tracks new unscored OSV advisories separately without blocking and drops base ones", () => {
+      const base = makeOsvReport([
+        {
+          sourcePath: "/src/Gemfile.lock",
+          packages: [
+            {
+              name: "rack",
+              version: "2.2.0",
+              groups: [{ ids: ["GHSA-base-unscored"], max_severity: "" }],
+            },
+          ],
+        },
+      ])
       const head = makeOsvReport([
         {
-          sourcePath: "",
+          sourcePath: "/src/Gemfile.lock",
           packages: [
             {
               name: "rack",
               version: "2.2.0",
               groups: [
+                { ids: ["GHSA-base-unscored"], max_severity: "" },
                 { ids: ["GHSA-bad-score"], max_severity: "not-a-number" },
+                { ids: ["GHSA-missing-score"] },
                 { ids: ["GHSA-high"], max_severity: "8.2" },
               ],
             },
@@ -241,25 +284,43 @@ describe("security-scan-gate", () => {
         },
       ])
 
-      expect(osvFindings(head, { results: [] })).toEqual([
+      const { findings, unscored } = analyzeOsv(head, base)
+      expect(findings).toEqual([
         {
           tool: "OSV",
-          where: "rack@2.2.0",
+          where: "rack@2.2.0 (Gemfile.lock)",
           what: "GHSA-high",
           severity: "CVSS 8.2",
+        },
+      ])
+      expect(unscored).toEqual([
+        {
+          tool: "OSV",
+          where: "rack@2.2.0 (Gemfile.lock)",
+          what: "GHSA-bad-score",
+          severity: "unscored",
+        },
+        {
+          tool: "OSV",
+          where: "rack@2.2.0 (Gemfile.lock)",
+          what: "GHSA-missing-score",
+          severity: "unscored",
         },
       ])
     })
   })
 
   describe("betterleaksFindings", () => {
-    it("extracts findings with and without commit SHA", () => {
+    it("extracts findings with commit SHA and fingerprint", () => {
+      const fp = "a".repeat(64)
       const report = {
+        scan: { state: "complete" },
         findings: [
           {
             rule_id: "aws-access-token",
             location: { path: "config/secrets.yml", start_line: 12 },
             attributes: { "git.sha": "abcdef1234567890" },
+            match: { fingerprint: fp },
           },
           {
             rule_id: "generic-api-key",
@@ -276,14 +337,26 @@ describe("security-scan-gate", () => {
           what: "aws-access-token",
           severity: "secret",
           commit: "abcdef1",
+          fingerprint: fp,
         },
         {
           tool: "Betterleaks",
           where: ".env.example:?",
           what: "generic-api-key",
           severity: "secret",
+          fingerprint: "",
         },
       ])
+    })
+
+    it("throws on missing findings array or non-complete scan state (fail closed)", () => {
+      expect(() => betterleaksFindings({})).toThrow(/missing findings array/)
+      expect(() => betterleaksFindings({ findings: [] })).toThrow(
+        /Incomplete Betterleaks scan \(scan\.state=missing\)/
+      )
+      expect(() =>
+        betterleaksFindings({ findings: [], scan: { state: "incomplete" } })
+      ).toThrow(/Incomplete Betterleaks scan \(scan\.state=incomplete\)/)
     })
   })
 
@@ -292,29 +365,37 @@ describe("security-scan-gate", () => {
       expect(mdCode("a|b\nc\r\nd`e")).toBe("a\\|b c d'e")
     })
 
-    it("renders clean run message", () => {
+    it("renders clean run message with and without headSha", () => {
       expect(render([])).toBe(`${MARKER}\n**Security scan:** no new findings.`)
+      expect(render([], { headSha: "abcdef1234567890" })).toBe(
+        `${MARKER}\n**Security scan:** no new findings (\`abcdef1\`).`
+      )
     })
 
-    it("renders table with escaped fields, commit suffix, and overrides footer", () => {
-      const text = render([
-        {
-          tool: "Semgrep",
-          where: "src/a|b`c.js:10",
-          what: "js.rule\nid",
-          severity: "ERROR",
-        },
-        {
-          tool: "Betterleaks",
-          where: "config.yml:3",
-          what: "github-pat",
-          severity: "secret",
-          commit: "1234567",
-        },
-      ])
+    it("renders table with escaped fields, commit suffix, headSha, and effectiveUntil footer", () => {
+      const text = render(
+        [
+          {
+            tool: "Semgrep",
+            where: "src/a|b`c.js:10",
+            what: "js.rule\nid",
+            severity: "ERROR",
+          },
+          {
+            tool: "Betterleaks",
+            where: "config.yml:3",
+            what: "github-pat",
+            severity: "secret",
+            commit: "1234567",
+          },
+        ],
+        { headSha: "deadbeef1234" }
+      )
 
       expect(text).toContain(MARKER)
-      expect(text).toContain("**Security scan:** 2 new finding(s) in this PR.")
+      expect(text).toContain(
+        "**Security scan:** 2 new finding(s) in this PR (`deadbee`)."
+      )
       expect(text).toContain(
         "| Semgrep | `src/a\\|b'c.js:10` | `js.rule id` | ERROR |"
       )
@@ -323,7 +404,27 @@ describe("security-scan-gate", () => {
       )
       expect(text).toContain("# nosemgrep: <rule> -- <reason>")
       expect(text).toContain("[[IgnoredVulns]]")
+      expect(text).toContain("`effectiveUntil`")
+      expect(text).not.toContain("`ignoreUntil`")
       expect(text).toContain(".betterleaksignore")
+    })
+
+    it("appends concise non-blocking note when unscored OSV advisories exist", () => {
+      const text = render([], {
+        headSha: "abc1234567",
+        unscoredOsv: [
+          {
+            tool: "OSV",
+            where: "rack@2.2.0 (Gemfile.lock)",
+            what: "GHSA-unscored-1",
+            severity: "unscored",
+          },
+        ],
+      })
+
+      expect(text).toContain("**Security scan:** no new findings (`abc1234`).")
+      expect(text).toContain("1 new unscored OSV advisory(ies)")
+      expect(text).toContain("`GHSA-unscored-1` (`rack@2.2.0 (Gemfile.lock)`)")
     })
 
     it("caps table at MAX_COMMENT_FINDINGS with overflow notice", () => {
@@ -352,9 +453,48 @@ describe("security-scan-gate", () => {
       expect(text.length).toBeLessThanOrEqual(MAX_COMMENT_CHARS)
       expect(text).toContain("more finding(s); see GitHub Actions logs")
     })
+
+    it("enforces MAX_COMMENT_CHARS even on an oversized row 0", () => {
+      const oversized = [
+        {
+          tool: "Semgrep",
+          where: `src/${"a".repeat(70000)}.js:1`,
+          what: `rule-${"b".repeat(5000)}`,
+          severity: "ERROR",
+        },
+      ]
+
+      const text = render(oversized)
+      expect(text.length).toBeLessThanOrEqual(MAX_COMMENT_CHARS)
+      expect(text).toContain("…")
+    })
   })
 
-  describe("upsertComment", () => {
+  describe("isBotComment and upsertComment", () => {
+    it("matches only github-actions[bot], not other Bot accounts", () => {
+      expect(isBotComment({ user: { login: "github-actions[bot]" } })).toBe(
+        true
+      )
+      expect(
+        isBotComment({ user: { login: "artsy-circleci", type: "Bot" } })
+      ).toBe(false)
+      expect(
+        isBotComment({ user: { login: "dependabot[bot]", type: "Bot" } })
+      ).toBe(false)
+    })
+
+    it("returns skipped when PR number is missing", async () => {
+      const { github } = createMocks()
+      const res = await upsertComment({
+        github,
+        context: { repo: { owner: "artsy", repo: "private-repo" } },
+        text: `${MARKER}\n**Security scan:** no new findings.`,
+      })
+
+      expect(res).toEqual({ action: "skipped" })
+      expect(github.paginate).not.toHaveBeenCalled()
+    })
+
     it("creates a new comment when none exists", async () => {
       const { github, context } = createMocks([
         {
@@ -368,15 +508,6 @@ describe("security-scan-gate", () => {
       const res = await upsertComment({ github, context, text })
 
       expect(res).toEqual({ action: "created" })
-      expect(github.paginate).toHaveBeenCalledWith(
-        github.rest.issues.listComments,
-        {
-          owner: "artsy",
-          repo: "private-repo",
-          issue_number: 123,
-          per_page: 100,
-        }
-      )
       expect(github.rest.issues.createComment).toHaveBeenCalledWith({
         owner: "artsy",
         repo: "private-repo",
@@ -386,11 +517,21 @@ describe("security-scan-gate", () => {
       expect(github.rest.issues.updateComment).not.toHaveBeenCalled()
     })
 
-    it("patches existing bot comment in-place when body changes", async () => {
+    it("targets the latest github-actions[bot] comment when multiple exist", async () => {
       const { github, context } = createMocks([
         {
-          id: 99,
-          body: `${MARKER}\n**Security scan:** 1 new finding(s) in this PR.`,
+          id: 10,
+          body: `${MARKER}\n**Security scan:** old comment`,
+          user: { login: "github-actions[bot]", type: "Bot" },
+        },
+        {
+          id: 15,
+          body: `${MARKER}\n**Security scan:** other bot`,
+          user: { login: "other-app[bot]", type: "Bot" },
+        },
+        {
+          id: 20,
+          body: `${MARKER}\n**Security scan:** newer comment`,
           user: { login: "github-actions[bot]", type: "Bot" },
         },
       ])
@@ -398,17 +539,16 @@ describe("security-scan-gate", () => {
 
       const res = await upsertComment({ github, context, text })
 
-      expect(res).toEqual({ action: "updated", commentId: 99 })
+      expect(res).toEqual({ action: "updated", commentId: 20 })
       expect(github.rest.issues.updateComment).toHaveBeenCalledWith({
         owner: "artsy",
         repo: "private-repo",
-        comment_id: 99,
+        comment_id: 20,
         body: text,
       })
-      expect(github.rest.issues.createComment).not.toHaveBeenCalled()
     })
 
-    it("skips PATCH when existing bot comment body is unchanged", async () => {
+    it("skips PATCH when latest bot comment body is unchanged", async () => {
       const text = `${MARKER}\n**Security scan:** no new findings.`
       const { github, context } = createMocks([
         {
@@ -425,7 +565,32 @@ describe("security-scan-gate", () => {
       expect(github.rest.issues.createComment).not.toHaveBeenCalled()
     })
 
-    it("ignores spoofed marker comment posted by a human user", async () => {
+    it.each([403, 404])(
+      "falls back to createComment when updateComment returns %d",
+      async status => {
+        const text = `${MARKER}\n**Security scan:** no new findings.`
+        const { github, context } = createMocks([
+          {
+            id: 99,
+            body: `${MARKER}\n**Security scan:** old`,
+            user: { login: "github-actions[bot]", type: "Bot" },
+          },
+        ])
+        github.rest.issues.updateComment.mockRejectedValue({ status })
+
+        const res = await upsertComment({ github, context, text })
+
+        expect(res).toEqual({ action: "created" })
+        expect(github.rest.issues.createComment).toHaveBeenCalledWith({
+          owner: "artsy",
+          repo: "private-repo",
+          issue_number: 123,
+          body: text,
+        })
+      }
+    )
+
+    it("ignores spoofed marker comments from humans and other bots", async () => {
       const text = `${MARKER}\n**Security scan:** no new findings.`
       const { github, context } = createMocks([
         {
@@ -433,18 +598,62 @@ describe("security-scan-gate", () => {
           body: `${MARKER}\nspoofed by human`,
           user: { login: "evil-user", type: "User" },
         },
+        {
+          id: 78,
+          body: `${MARKER}\nposted by other bot`,
+          user: { login: "some-other-bot[bot]", type: "Bot" },
+        },
       ])
 
       const res = await upsertComment({ github, context, text })
 
       expect(res).toEqual({ action: "created" })
       expect(github.rest.issues.updateComment).not.toHaveBeenCalled()
-      expect(github.rest.issues.createComment).toHaveBeenCalledWith({
+      expect(github.rest.issues.createComment).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe("reportFailure", () => {
+    it("upserts a scan failed comment including short headSha", async () => {
+      const { github, context, core } = createMocks([
+        {
+          id: 55,
+          body: `${MARKER}\n**Security scan:** no new findings (\`0000000\`).`,
+          user: { login: "github-actions[bot]", type: "Bot" },
+        },
+      ])
+
+      const res = await reportFailure({
+        github,
+        context,
+        core,
+        headSha: "1234567890abcdef",
+      })
+
+      expect(res).toEqual({ action: "updated", commentId: 55 })
+      expect(github.rest.issues.updateComment).toHaveBeenCalledWith({
         owner: "artsy",
         repo: "private-repo",
-        issue_number: 123,
-        body: text,
+        comment_id: 55,
+        body: `${MARKER}\n**Security scan:** scan failed on \`1234567\` — see GitHub Actions logs.`,
       })
+    })
+
+    it("warns instead of throwing when GitHub API errors", async () => {
+      const { github, context, core } = createMocks()
+      github.paginate.mockRejectedValue(new Error("API 500"))
+
+      const res = await reportFailure({
+        github,
+        context,
+        core,
+        headSha: "1234567890",
+      })
+
+      expect(res).toEqual({ action: "failed" })
+      expect(core.warning).toHaveBeenCalledWith(
+        "PR failure comment failed: API 500"
+      )
     })
   })
 
@@ -458,13 +667,107 @@ describe("security-scan-gate", () => {
       ).rejects.toThrow(/Invalid security-scan mode/)
     })
 
-    it("fails closed when a report file is missing", async () => {
+    it("fails closed when a report file is missing or incomplete", async () => {
       writeReports(tmpDir, { "betterleaks.json": null })
       const { github, context, core } = createMocks()
 
       await expect(
         runGate({ github, context, core, reportsDir: tmpDir, mode: "warn" })
       ).rejects.toThrow()
+
+      writeReports(tmpDir, {
+        "betterleaks.json": { findings: [], scan: { state: "incomplete" } },
+      })
+      await expect(
+        runGate({ github, context, core, reportsDir: tmpDir, mode: "warn" })
+      ).rejects.toThrow(/Incomplete Betterleaks scan/)
+    })
+
+    it("warns on Semgrep report.errors", async () => {
+      writeReports(tmpDir, {
+        "semgrep.json": {
+          results: [],
+          errors: [{ message: "parse error" }, { message: "timeout" }],
+        },
+      })
+      const { github, context, core } = createMocks()
+
+      await runGate({ github, context, core, reportsDir: tmpDir, mode: "warn" })
+
+      expect(core.warning).toHaveBeenCalledWith(
+        "Semgrep reported 2 error(s) (parse errors or rule timeouts)."
+      )
+    })
+
+    it("logs untruncated findings with Betterleaks fingerprint in a group", async () => {
+      const fp = "f".repeat(64)
+      writeReports(tmpDir, {
+        "betterleaks.json": {
+          scan: { state: "complete" },
+          findings: [
+            {
+              rule_id: "aws-secret",
+              location: { path: "secrets.env", start_line: 9 },
+              attributes: { "git.sha": "abcdef1234567890" },
+              match: { fingerprint: fp },
+            },
+          ],
+        },
+      })
+      const { github, context, core } = createMocks()
+
+      await runGate({
+        github,
+        context,
+        core,
+        reportsDir: tmpDir,
+        mode: "warn",
+        headSha: "abcdef1234567890",
+      })
+
+      expect(core.startGroup).toHaveBeenCalledWith(
+        "All security scan findings (1)"
+      )
+      expect(core.info).toHaveBeenCalledWith(
+        `[Betterleaks] | secrets.env:9 | aws-secret | secret | commit=abcdef1 | fingerprint=${fp}`
+      )
+      expect(core.endGroup).toHaveBeenCalledTimes(1)
+    })
+
+    it("warns and annotates comment on unscored OSV advisories without failing block mode", async () => {
+      writeReports(tmpDir, {
+        "osv-head.json": {
+          results: [
+            {
+              source: { path: "/src/Gemfile.lock" },
+              packages: [
+                {
+                  package: { name: "rack", version: "2.2.0" },
+                  groups: [{ ids: ["GHSA-unscored"], max_severity: "" }],
+                },
+              ],
+            },
+          ],
+        },
+      })
+      const { github, context, core } = createMocks()
+
+      const res = await runGate({
+        github,
+        context,
+        core,
+        reportsDir: tmpDir,
+        mode: "block",
+        headSha: "1122334455",
+      })
+
+      expect(res.findings).toHaveLength(0)
+      expect(res.unscoredOsv).toHaveLength(1)
+      expect(core.warning).toHaveBeenCalledWith(
+        "Unscored OSV advisory (non-blocking): GHSA-unscored in rack@2.2.0 (Gemfile.lock)"
+      )
+      expect(res.text).toContain("1 new unscored OSV advisory(ies)")
+      expect(core.setFailed).not.toHaveBeenCalled()
     })
 
     it("exits clean in warn mode even when findings exist", async () => {
@@ -566,6 +869,7 @@ describe("security-scan-gate", () => {
         core,
         reportsDir: tmpDir,
         mode: "block",
+        headSha: "fedcba987654",
       })
 
       expect(res.findings).toHaveLength(0)
@@ -573,7 +877,7 @@ describe("security-scan-gate", () => {
         owner: "artsy",
         repo: "private-repo",
         issue_number: 123,
-        body: `${MARKER}\n**Security scan:** no new findings.`,
+        body: `${MARKER}\n**Security scan:** no new findings (\`fedcba9\`).`,
       })
       expect(core.setFailed).not.toHaveBeenCalled()
     })
